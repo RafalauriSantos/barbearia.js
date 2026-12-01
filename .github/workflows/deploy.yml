@@ -1,4 +1,9 @@
-name: Production Deployment Gate
+name: Production Deployment
+
+# Publicação em produção: só roda depois que TODOS os checks obrigatórios do commit
+# estiverem verdes. Ordem: checks -> publicar frontend e Worker -> teste de fumaça.
+# A publicação automática da Cloudflare ligada ao GitHub precisa estar desligada,
+# senão o site e o Worker são publicados fora dessa ordem.
 
 on:
   push:
@@ -6,49 +11,127 @@ on:
 
 permissions:
   contents: read
-  deployments: write
+  checks: read
 
 concurrency:
   group: deploy-production
   cancel-in-progress: false
 
+env:
+  CLOUDFLARE_ACCOUNT_ID: 16a0abda2219ffb136717b6f787cec88
+  PAGES_PROJECT: barbearia-app
+  WORKER_URL: https://barbearia-workers.mynder.workers.dev
+  SITE_URL: https://barbearia-app.pages.dev
+
 jobs:
-  deploy-guard:
-    name: Validate Security Guardrails Before Production Deployment
-    if: github.repository == 'RafalauriSantos/barbearia.js' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+  aguardar-checks:
+    name: Aguardar checks obrigatórios verdes
+    if: github.repository == 'RafalauriSantos/barbearia.js' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: production
-
+    timeout-minutes: 45
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: |
-            backend/package-lock.json
-            frontend/package-lock.json
-
-      - name: Verify Non-Pull-Request Context
+      - name: Esperar e conferir os checks do commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
         run: |
-          if [ "${{ github.event_name }}" != "push" ] || [ "${{ github.ref }}" != "refs/heads/main" ]; then
-            echo "::error::Deployment allowed strictly on push to main branch."
-            exit 1
-          fi
-          echo "Deployment security gate validated successfully."
+          # Checks que precisam estar verdes antes de qualquer publicação.
+          REQUIRED=(
+            "Test backend and frontend"
+            "Dependency Vulnerability Audit (High & Critical)"
+            "CodeQL Analysis (JS/TS) (javascript-typescript)"
+            "Repository Full History Secret Scan (Gitleaks)"
+            "Gitleaks Secret Detection"
+            "Open Source License Compliance Audit"
+            "Generate Software Bill of Materials (SBOM CycloneDX)"
+          )
+          for tentativa in $(seq 1 90); do
+            json=$(gh api "repos/$REPO/commits/$SHA/check-runs?per_page=100" --paginate -q '.check_runs[] | [.name, .status, (.conclusion // "")] | @tsv')
+            pendentes=0; falhas=0
+            for nome in "${REQUIRED[@]}"; do
+              linha=$(printf '%s\n' "$json" | awk -F'\t' -v n="$nome" '$1==n {print; exit}')
+              if [ -z "$linha" ]; then pendentes=$((pendentes+1)); continue; fi
+              status=$(echo "$linha" | cut -f2)
+              conclusao=$(echo "$linha" | cut -f3)
+              if [ "$status" != "completed" ]; then
+                pendentes=$((pendentes+1))
+              elif [ "$conclusao" != "success" ] && [ "$conclusao" != "skipped" ]; then
+                echo "::error::Check reprovado: $nome ($conclusao)"
+                falhas=$((falhas+1))
+              fi
+            done
+            if [ "$falhas" -gt 0 ]; then
+              echo "::error::Publicação cancelada: há checks reprovados."
+              exit 1
+            fi
+            if [ "$pendentes" -eq 0 ]; then
+              echo "Todos os ${#REQUIRED[@]} checks obrigatórios estão verdes."
+              exit 0
+            fi
+            echo "Aguardando $pendentes check(s)... (tentativa $tentativa)"
+            sleep 30
+          done
+          echo "::error::Tempo esgotado aguardando os checks."
+          exit 1
 
-      - name: Validate Cloudflare API Token & Wrangler Authentication
-        working-directory: backend
+  publicar-frontend:
+    name: Publicar frontend (Cloudflare Pages)
+    needs: aguardar-checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Instalar dependências do frontend
+        working-directory: frontend
+        run: npm ci
+      - name: Gerar build de produção
+        working-directory: frontend
+        run: npm run build
+      - name: Publicar no Cloudflare Pages
+        working-directory: frontend
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx --yes wrangler@4 pages deploy dist --project-name "$PAGES_PROJECT" --branch main
+
+  publicar-worker:
+    name: Publicar Worker (API)
+    needs: aguardar-checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Instalar dependências do Worker
+        run: npm ci
+      - name: Publicar o Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx wrangler deploy
+
+  teste-de-fumaca:
+    name: Teste de fumaça em produção
+    needs: [publicar-frontend, publicar-worker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: API com banco ativo
+        run: curl -fsS --retry 5 --retry-delay 10 "$WORKER_URL/health/db" | grep -q '"ok":true'
+      - name: Site responde
+        run: test "$(curl -s -o /dev/null -w '%{http_code}' --retry 3 "$SITE_URL/login")" = "200"
+      - name: Login com dados falsos volta com erro de credencial (não erro de rede)
         run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "::error::CLOUDFLARE_API_TOKEN secret is missing or empty!"
-            exit 1
-          fi
-          echo "Validating Cloudflare API token credentials via Wrangler..."
-          npx wrangler whoami
+          curl -s -X POST "$WORKER_URL/auth/login" \
+            -H "Origin: $SITE_URL" -H "Content-Type: application/json" \
+            -d '{"email":"smoke-inexistente@example.com","password":"senha-falsa-smoke"}' \
+            | grep -q 'Invalid credentials'
