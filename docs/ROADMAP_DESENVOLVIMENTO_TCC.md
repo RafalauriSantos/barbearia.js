@@ -540,7 +540,7 @@ Feito:
 - deploy migrado 100% para Cloudflare Workers (Backend) e Cloudflare Pages (Frontend);
 - comandos de Cloudflare e Wrangler estao documentados no README.md;
 - variaveis principais estao listadas em `docs/ENVIRONMENT_VARIABLES.md`;
-- backend publicado na Cloudflare Workers em `https://barbearia-workers.agenddar.workers.dev`;
+- backend publicado na Cloudflare Workers em `https://barbearia-workers.mynder.workers.dev`;
 - frontend publicado na Cloudflare Pages em `https://barbearia-app.pages.dev`;
 - frontend usa `VITE_API_URL` apontando para o Render;
 - CORS e `APP_URL` foram configurados para a URL publica da Vercel;

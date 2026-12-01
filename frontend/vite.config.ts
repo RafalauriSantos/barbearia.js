@@ -24,7 +24,7 @@ export default defineConfig(({ command }) => ({
 			process.env.VITE_API_URL ||
 				(command === "serve"
 					? "http://localhost:3000"
-					: "https://barbearia-workers.agenddar.workers.dev")
+					: "https://barbearia-workers.mynder.workers.dev")
 		),
 	},
 }));

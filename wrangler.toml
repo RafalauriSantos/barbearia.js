@@ -9,6 +9,7 @@ EMAIL_PROVIDER = "brevo"
 EMAIL_FROM = "Marque’s Barbearia <rafa69lauri@gmail.com>"
 EMAIL_BRAND_NAME = "Marque’s Barbearia"
 SUPABASE_URL = "https://pytplzykuqdfyrfotgzq.supabase.co"
+CORS_ORIGIN = "https://barbearia-app.pages.dev"
 
 [observability]
 enabled = true
