@@ -11,7 +11,7 @@ let rateLimitCounter = 0;
  * @param {import('@sentry/types').Event} event
  * @returns {import('@sentry/types').Event | null}
  */
-function sanitizeSentryEvent(event) {
+function sanitizeSentryEvent(event: any) {
 	if (!event) return null;
 
 	// 1. Rate Limit Sampling (429 Status Code - Sample 1 out of 50 events)
@@ -56,7 +56,7 @@ function sanitizeSentryEvent(event) {
 /**
  * Recursively masks sensitive key values matching SENSITIVE_PATTERN.
  */
-function maskSensitiveFields(data) {
+function maskSensitiveFields(data: any): any {
 	if (!data) return data;
 	if (typeof data === "string") {
 		try {
@@ -86,7 +86,7 @@ function maskSensitiveFields(data) {
 /**
  * Initializes Sentry for Cloudflare Worker context safely in production.
  */
-function initSentry(env) {
+function initSentry(env: any) {
 	const dsn = env?.SENTRY_DSN || process.env.SENTRY_DSN;
 	const nodeEnv = env?.NODE_ENV || process.env.NODE_ENV || "development";
 

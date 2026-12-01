@@ -16,8 +16,8 @@ concurrency:
 jobs:
   test:
     name: Test backend and frontend
-    runs-on: windows-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
 
     steps:
       - name: Checkout Repository
@@ -42,7 +42,44 @@ jobs:
 
       - name: Install Playwright Chromium
         working-directory: frontend
-        run: npx playwright install chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 2.95.4
+
+      - name: Start local Supabase (banco de teste, nunca produção)
+        run: supabase start
+
+      - name: Preparar backend/.env.test com o Supabase local
+        shell: bash
+        run: |
+          status_value() { supabase status -o env | grep "^$1=" | cut -d= -f2- | tr -d '"'; }
+          API_URL="$(status_value API_URL)"
+          ANON_KEY="$(status_value ANON_KEY)"
+          SERVICE_KEY="$(status_value SERVICE_ROLE_KEY)"
+          DB_URL="$(status_value DB_URL)"
+          {
+            echo "NODE_ENV=test"
+            echo "SUPABASE_URL=${API_URL}"
+            echo "SUPABASE_ANON_KEY=${ANON_KEY}"
+            echo "SUPABASE_SERVICE_KEY=${SERVICE_KEY}"
+            echo "DATABASE_URL=${DB_URL}"
+            echo "DATABASE_SSL=false"
+            echo "JWT_SECRET=$(openssl rand -hex 32)"
+          } > backend/.env.test
+          # Valores nunca são impressos; só o nome das variáveis aparece no log.
+          echo "backend/.env.test gerado com: $(cut -d= -f1 backend/.env.test | tr '\n' ' ')"
+          # Os passos seguintes (validation gate, npm test) precisam dessas variáveis no ambiente.
+          cat backend/.env.test >> "$GITHUB_ENV"
+
+      - name: Aplicar migrações no banco de teste
+        working-directory: backend
+        shell: bash
+        run: |
+          set -a; . ./.env.test; set +a
+          npx tsx node_modules/knex/bin/cli.js migrate:latest --knexfile knexfile.js
 
       - name: Run validation gate
         shell: pwsh

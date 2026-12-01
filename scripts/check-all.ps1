@@ -94,6 +94,9 @@ if (-not $npmCommand) {
 
 $powershellCommand = Get-Command powershell.exe -ErrorAction SilentlyContinue
 if (-not $powershellCommand) {
+	$powershellCommand = Get-Command pwsh -ErrorAction SilentlyContinue
+}
+if (-not $powershellCommand) {
 	$powershellCommand = Get-Command powershell -ErrorAction Stop
 }
 

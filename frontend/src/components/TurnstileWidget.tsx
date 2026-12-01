@@ -43,6 +43,16 @@ export function TurnstileWidget({
 	const containerRef = useRef<HTMLDivElement>(null);
 	const widgetIdRef = useRef<string | null>(null);
 
+	// Guarda sempre a versão mais recente dos callbacks. Eles mudam a cada render
+	// do pai; se entrassem nas dependências do efeito, o widget seria recriado a
+	// cada render e a verificação nunca terminaria.
+	const onSuccessRef = useRef(onSuccess);
+	const onErrorRef = useRef(onError);
+	const onExpireRef = useRef(onExpire);
+	onSuccessRef.current = onSuccess;
+	onErrorRef.current = onError;
+	onExpireRef.current = onExpire;
+
 	const envKey = import.meta.env?.VITE_TURNSTILE_SITE_KEY;
 	const validEnvKey = (envKey && envKey !== "undefined" && envKey.trim().length > 0) ? envKey.trim() : null;
 	const validPropKey = (siteKey && siteKey !== "undefined" && siteKey.trim().length > 0) ? siteKey.trim() : null;
@@ -63,8 +73,8 @@ export function TurnstileWidget({
 		// In local dev/test mode, issue dummy token immediately and bypass external iframe completely
 		if (isLocalDev) {
 			setStatus("ready");
-			if (onSuccess) {
-				onSuccess("dummy-turnstile-token");
+			if (onSuccessRef.current) {
+				onSuccessRef.current("dummy-turnstile-token");
 			}
 			return;
 		}
@@ -83,16 +93,16 @@ export function TurnstileWidget({
 					sitekey: activeSiteKey,
 					theme,
 					callback: (token) => {
-						if (isMounted && onSuccess) onSuccess(token);
+						if (isMounted && onSuccessRef.current) onSuccessRef.current(token);
 					},
 					"error-callback": (err) => {
 						if (isMounted) {
 							setStatus("error");
-							if (onError) onError(err);
+							if (onErrorRef.current) onErrorRef.current(err);
 						}
 					},
 					"expired-callback": () => {
-						if (isMounted && onExpire) onExpire();
+						if (isMounted && onExpireRef.current) onExpireRef.current();
 					},
 				});
 
@@ -100,7 +110,7 @@ export function TurnstileWidget({
 			} catch (err) {
 				if (isMounted) {
 					setStatus("error");
-					if (onError) onError(err);
+					if (onErrorRef.current) onErrorRef.current(err);
 				}
 			}
 		}
@@ -128,7 +138,7 @@ export function TurnstileWidget({
 			const handleError = (err: Event) => {
 				if (isMounted) {
 					setStatus("error");
-					if (onError) onError(err);
+					if (onErrorRef.current) onErrorRef.current(err);
 				}
 			};
 
@@ -159,7 +169,7 @@ export function TurnstileWidget({
 				}
 			}
 		};
-	}, [activeSiteKey, isLocalDev, theme, onSuccess, onError, onExpire]);
+	}, [activeSiteKey, isLocalDev, theme]);
 
 	if (isLocalDev) {
 		return (

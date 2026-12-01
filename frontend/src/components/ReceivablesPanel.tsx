@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { BaseModal } from "@/components/BaseModal";
+import { Notice } from "@/components/ScreenPrimitives";
 import {
 	addReceivable,
 	cancelReceivable,
