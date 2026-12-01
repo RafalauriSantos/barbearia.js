@@ -3,7 +3,8 @@ const jwt = require("jsonwebtoken");
 process.env.SUPABASE_URL = process.env.SUPABASE_URL || "http://localhost";
 process.env.SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || "anon";
 
-const jwtSecret = "development-only-secret-change-before-production";
+// Mesmo segredo que a aplicação lê do ambiente; um valor fixo divergia do JWT_SECRET configurado.
+const jwtSecret = process.env.JWT_SECRET || "development-only-secret-change-before-production";
 
 t.test("Security Improvements Suite", async (t) => {
 	t.test("Role middleware blocks non-admins", async (t) => {
