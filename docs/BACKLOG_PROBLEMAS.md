@@ -1,0 +1,78 @@
+# Backlog de problemas atuais
+
+Levantamento feito em dezembro de 2026, depois da recuperação do cadastro, login e redefinição de senha.
+
+Prioridade: **Alta** (afeta usuários ou dados), **Média** (risco ou dívida que precisa de ação), **Baixa** (melhoria).
+
+## Segurança
+
+| # | Prioridade | Problema | Próximo passo |
+|---|---|---|---|
+| S1 | Alta | O antibot (Turnstile) está **desligado**. Cadastro, login e redefinição não têm proteção contra robôs. | Decidir quando religar. Para religar: colocar `TURNSTILE_SECRET_KEY` no Worker e `VITE_TURNSTILE_SITE_KEY` no `frontend/.env.production`, depois publicar. |
+| S2 | Média | A chave secreta do Turnstile passou por comandos do terminal durante a sessão. | Gerar uma chave nova no painel do Turnstile ao religar o antibot. |
+| S3 | Média | A mesma chave do Brevo é usada pela barbearia e pelo projeto meu comércio. | Criar uma chave separada para cada projeto. |
+| S4 | Média | O servidor aceita pedidos sem verificação quando o segredo não existe (usa a chave de teste da Cloudflare). | Trocar por um sinal explícito de "antibot desligado" em vez de depender da ausência do segredo. |
+
+## Bugs e falhas de funcionamento
+
+| # | Prioridade | Problema | Próximo passo |
+|---|---|---|---|
+| B1 | Alta | O login mostra "Erro de conexão" em algumas condições (cache antigo do navegador ou versão antiga do site). | Testar em janela anônima. Se persistir, capturar a requisição que falha. |
+| B2 | Média | A redefinição de senha não foi testada no navegador depois da troca para React Router v7. | Rodar o fluxo completo nas telas de login, rotas protegidas e redefinição. |
+| B3 | Baixa | O e-mail de envio usa um Gmail pessoal (`EMAIL_FROM`). | Verificar um domínio próprio no Brevo e trocar o remetente. |
+
+## Testes
+
+| # | Prioridade | Problema | Próximo passo |
+|---|---|---|---|
+| T1 | Alta | Os testes do backend (`npm test`) apontam para o Supabase de produção e gravam dados reais. | Criar um projeto Supabase separado para testes e apontar o `.env` de teste para ele. |
+| T2 | Alta | O `npm test` do backend teve 1 falha (timeout do login) quando o banco estava pausado. Não foi rodado depois que o banco voltou. | Rodar de novo contra o banco de teste (T1). |
+| T3 | Média | Os testes E2E antigos (`frontend/e2e/`) usam respostas simuladas da API, então não provam o funcionamento real. | Migrar os fluxos críticos para o teste ao vivo (`e2e-live/`). |
+| T4 | Média | O teste de antibot em `e2e-live/live-site.spec.js` vai falhar enquanto o antibot estiver desligado. | Pular esse teste enquanto o antibot estiver desligado, ou ligar a flag de verificação. |
+| T5 | Baixa | O teste de conta (`e2e-live/account-flow.spec.js`) cria dados reais. Só roda com autorização. | Manter com a trava atual, ou trocar por um banco de teste (T1). |
+
+## Código
+
+| # | Prioridade | Problema | Próximo passo |
+|---|---|---|---|
+| C1 | Média | Código misturado entre CommonJS (`module.exports`) e ES modules, com avisos no build do Wrangler. Funciona, mas é frágil. | Padronizar os módulos do backend para ES modules. |
+| C2 | Média | Tipos adicionados como `any` para zerar o typecheck do backend. Eles escondem erros de verdade. | Substituir os `any` por tipos reais, arquivo por arquivo. |
+| C3 | Baixa | Endereço do Worker escrito em vários arquivos (`.env.production`, `index.html`, `vite.config.ts`). | Centralizar em uma variável só. |
+| C4 | Baixa | `npm ci` avisa que scripts de instalação do `workerd` não foram aprovados. | Revisar com `npm approve-scripts` e aprovar só o necessário. |
+
+## Dependências
+
+| # | Prioridade | Problema | Próximo passo |
+|---|---|---|---|
+| D1 | Média | 10 PRs do Dependabot abertos, incluindo mudanças grandes (Tailwind 3 → 4, ESLint 9 → 10, jsdom 20 → 30). | Revisar um por um, depois que os testes estiverem confiáveis (T1). |
+| D2 | Média | A troca do React Router para a v7 foi testada só com build e testes unitários. | Ver B2. |
+
+## Infraestrutura e publicação
+
+| # | Prioridade | Problema | Próximo passo |
+|---|---|---|---|
+| I1 | Alta | O Supabase gratuito pausa projetos sem uso. Já aconteceu, e o site ficou fora do ar. | Decidir entre plano pago ou um ping periódico. |
+| I2 | Alta | As mudanças estão só no computador. Sete arquivos e os locks de dependência não foram commitados. | Criar uma branch nova a partir da `main` e commitar em partes: auditoria, correções de código, testes, documentação. |
+| I3 | Média | A branch atual é `fix/supabase-url-novo-projeto`, não a `main`. | Ver I2. |
+| I4 | Média | O Worker fica no subdomínio `mynder.workers.dev`, que é o da conta compartilhada com outros projetos. | Decidir entre um domínio próprio ou uma conta separada. |
+| I5 | Média | A publicação do Pages demorou a aparecer no endereço principal. | Confirmar a troca de versão depois de cada publicação. |
+| I6 | Baixa | O roadmap tem seções contraditórias (Vercel/Render nas linhas 62 a 95 e Cloudflare nas linhas 543 e 544). | Corrigir o documento para refletir a infraestrutura atual. |
+
+## Limpeza
+
+| # | Prioridade | Problema | Próximo passo |
+|---|---|---|---|
+| L1 | Média | Existe uma conta de teste no banco de produção (`rafa69lauri@gmail.com`). | Decidir se mantém ou apaga. |
+| L2 | Média | O arquivo `scratchpad\e2e-password.txt` guarda a senha da conta de teste. | Apagar depois da decisão sobre L1. |
+| L3 | Baixa | A pasta `frontend/dist` mantém arquivos de builds antigos. | Limpar a pasta antes de cada build. |
+
+## Achados da preparação dos testes reais (dezembro de 2026)
+
+| # | Prioridade | Problema | Próximo passo |
+|---|---|---|---|
+| T6 | Alta | A cadeia de migrações não roda num banco vazio. A migração `202604290001_initial_schema` carrega o `schema.sql` completo (já com as tabelas finais), e as migrações seguintes tentam criar as mesmas tabelas de novo. Em produção isso passa porque o banco já existe. | Tornar as migrações idempotentes ou transformar o `schema.sql` em linha de base, e testar a cadeia do zero no CI. |
+| T7 | Alta | Só 4 dos 30 arquivos de teste do backend rodam no `npm test`. Os outros 26 nunca rodaram. | Trocar o `npm test` por um runner que execute todos os arquivos. |
+| T8 | Alta | 19 dos 30 arquivos de teste do backend substituem módulos com `require.cache` (isso é mock). Só 11 usam a aplicação real. | Reescrever contra o banco local, com dados criados de verdade (usuários, barbearias, serviços). |
+| T9 | Média | `security-improvements.test.js` falha 28 de 36 verificações. O motivo é que o token de teste aponta para um usuário que não existe no banco real. | Criar a fixture real no banco de teste e reexecutar. |
+| T10 | Média | `auth.test.js` falha 6 de 41 verificações contra o banco local. | Investigar cada falha, sem alterar o teste para passar. |
+| T11 | Média | O frontend tem 16 arquivos de teste com `vi.mock`/`vi.fn`. | Substituir por testes no navegador contra o ambiente local. |

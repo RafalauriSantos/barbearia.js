@@ -51,3 +51,7 @@ graphify-out/
 .tap/
 backend/.tap/
 
+backend/.env.test
+
+# Documentação de trabalho da equipe (fora do Git)
+.dev-team/

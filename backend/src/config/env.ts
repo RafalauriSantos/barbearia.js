@@ -34,7 +34,7 @@ const envSchema = z
 		TURNSTILE_SECRET_KEY: z.string().optional(),
 	});
 
-function normalizeCorsOrigin(value) {
+function normalizeCorsOrigin(value: any) {
 	if (value === undefined) return true;
 	const v = String(value).trim();
 	if (v === "true") return true;
@@ -42,7 +42,7 @@ function normalizeCorsOrigin(value) {
 	return value;
 }
 
-function normalizeBoolean(value, fallback = false) {
+function normalizeBoolean(value: any, fallback = false) {
 	if (value === undefined) return fallback;
 	const v = String(value).trim();
 	if (v === "true") return true;
@@ -50,7 +50,7 @@ function normalizeBoolean(value, fallback = false) {
 	return fallback;
 }
 
-function normalizeAppUrl(value, nodeEnv) {
+function normalizeAppUrl(value: any, nodeEnv: any) {
 	const rawValue = String(value || "").trim();
 	const localUrlPattern = /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:|\/|$)/i;
 	const isOldUrl = rawValue.includes("kurt-barbearia") || rawValue.includes("vercel.app");
@@ -60,9 +60,9 @@ function normalizeAppUrl(value, nodeEnv) {
 	return rawValue || undefined;
 }
 
-let runtimeEnv = null;
+let runtimeEnv: any = null;
 
-function setRuntimeEnv(rawEnv) {
+function setRuntimeEnv(rawEnv: any) {
 	const sourceEnv = rawEnv || (typeof process !== "undefined" ? process.env : {});
 	try {
 		const parsed = envSchema.parse({
@@ -121,9 +121,9 @@ const env = new Proxy({}, {
 	get(target, property) {
 		if (!runtimeEnv) {
 			// Fallback to process.env if runtimeEnv is not set yet
-			return process.env[property];
+			return process.env[property as string];
 		}
-		return runtimeEnv[property];
+		return runtimeEnv[property as string];
 	}
 });
 

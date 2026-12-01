@@ -160,8 +160,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 		return currentUser;
 	}, []);
 
-	const signup = useCallback(async ({ email, password }: { email?: string; password?: string }) => {
-		return registerRequest({ email, password });
+	const signup = useCallback(async ({ email, password, turnstileToken }: { email?: string; password?: string; turnstileToken?: string }) => {
+		return registerRequest({ email, password, turnstileToken });
 	}, []);
 
 	const verifyEmailCode = useCallback(async ({ email, code }: { email?: string; code?: string }) => {

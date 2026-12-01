@@ -27,7 +27,7 @@ Recently, the infrastructure underwent a deep architectural migration from Fasti
 ## 🌐 App Publicado
 
 - **Frontend (Cloudflare Pages):** [https://barbearia-app.pages.dev](https://barbearia-app.pages.dev)
-- **Backend/API (Cloudflare Workers):** [https://barbearia-workers.agenddar.workers.dev](https://barbearia-workers.agenddar.workers.dev)
+- **Backend/API (Cloudflare Workers):** [https://barbearia-workers.mynder.workers.dev](https://barbearia-workers.mynder.workers.dev)
 
 > **Observação de Performance:** A aplicação roda 100% na borda (Edge) da Cloudflare. O problema de *cold start* de provedores tradicionais foi completamente eliminado, garantindo respostas em milissegundos em qualquer lugar do mundo.
 
