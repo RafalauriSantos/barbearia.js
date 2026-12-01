@@ -1,6 +1,6 @@
 const AuditRepository = require("../repositories/auditRepository");
 
-function extractContext(reqOrC) {
+function extractContext(reqOrC: any) {
 	if (!reqOrC) return { ipAddress: "127.0.0.1", userAgent: null, requestId: null };
 
 	// Hono context
@@ -46,7 +46,7 @@ exports.record = async function ({
 	success = true,
 	failureReason = null,
 	metadata = {},
-}) {
+}: any) {
 	const reqCtx = extractContext(request);
 
 	return AuditRepository.create({
@@ -75,7 +75,7 @@ exports.logAuth = async function ({
 	success = true,
 	failureReason = null,
 	metadata = {},
-}) {
+}: any) {
 	return exports.record({
 		action,
 		tenantId: tenantId || user?.barbearia_id || null,
@@ -101,7 +101,7 @@ exports.logResourceChange = async function ({
 	success = true,
 	failureReason = null,
 	metadata = {},
-}) {
+}: any) {
 	return exports.record({
 		action,
 		tenantId: user?.barbearia_id || null,
@@ -118,6 +118,6 @@ exports.logResourceChange = async function ({
 	});
 };
 
-exports.findAllByTenant = async function (tenantId, options) {
+exports.findAllByTenant = async function (tenantId: any, options: any) {
 	return AuditRepository.findAllByTenant(tenantId, options);
 };

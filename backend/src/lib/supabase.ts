@@ -1,7 +1,7 @@
 const { createClient } = require("@supabase/supabase-js");
 const { env } = require("../config/env");
 
-let client;
+let client: any;
 let lastUrl = "";
 let lastKey = "";
 

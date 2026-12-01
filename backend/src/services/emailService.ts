@@ -129,7 +129,7 @@ function getSenderAddress(runtimeEnv?: any): string {
 	const brandName = getBrandName(undefined, runtimeEnv);
 
 	if (!sender.email) {
-		return getEnvValue("EMAIL_FROM", runtimeEnv);
+		return getEnvValue("EMAIL_FROM", runtimeEnv) ?? "";
 	}
 
 	return `${brandName} <${sender.email}>`;
