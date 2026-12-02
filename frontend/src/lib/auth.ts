@@ -10,7 +10,12 @@ export interface SessionTokens {
 
 function getStorage(): Storage | null {
 	if (typeof window === "undefined") return null;
-	return window.localStorage;
+	try {
+		return window.localStorage;
+	} catch {
+		// Navegador bloqueou o armazenamento: segue sem persistir.
+		return null;
+	}
 }
 
 export function getAccessToken(): string {
