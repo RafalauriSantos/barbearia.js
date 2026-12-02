@@ -1,22 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AppointmentDialog } from "@/components/AppointmentDialog";
 import { AppointmentsList } from "@/components/AppointmentsList";
 import { BottomNav } from "@/components/BottomNav";
 import { Notice } from "@/components/ScreenPrimitives";
-import {
-	deleteAppointment,
-	formatDayKey,
-	getCachedAppointmentsForDay,
-	getCachedBarbers,
-	getCachedPaymentMethods,
-	getCachedProducts,
-	getCachedProfile,
-	getCachedServices,
-	isToday,
-} from "@/lib/store";
+import { deleteAppointment } from "@/lib/store";
 import { useAuth } from "@/context/AuthContext";
-import { markStartupMetric } from "@/lib/startupMetrics";
-import { getDefaultTimeSlot } from "@/lib/agenda/horario";
 import { scheduleIdleTask } from "@/lib/agenda/ociosidade";
 import { PaymentQuickSheet } from "@/components/agenda/PaymentQuickSheet";
 import { AppointmentItemsSheet } from "@/components/agenda/AppointmentItemsSheet";
@@ -26,52 +14,18 @@ import { useAgendaTeam } from "@/hooks/agenda/useAgendaTeam";
 import { useBackgroundCatalog } from "@/hooks/agenda/useBackgroundCatalog";
 import { useAgendaDay } from "@/hooks/agenda/useAgendaDay";
 import { useAppointmentStatus } from "@/hooks/agenda/useAppointmentStatus";
+import { useAgendaStart } from "@/hooks/agenda/useAgendaStart";
+import { useAgendaDate } from "@/hooks/agenda/useAgendaDate";
+import { useAppointmentDialog } from "@/hooks/agenda/useAppointmentDialog";
 
 export default function AppPage() {
 	const { user } = useAuth();
 	const isAdmin = user?.role === "admin";
-	const initialCacheRef = useRef<any>(null);
-	if (!initialCacheRef.current) {
-		const initialDayKey = formatDayKey(new Date());
-		const initialOwnBarberId = user?.barbeiro_id || "";
-		const initialAppointmentFilters =
-			initialOwnBarberId ? { barbeiro_id: initialOwnBarberId } : {};
-		const cachedAppointments = getCachedAppointmentsForDay(
-			initialDayKey,
-			initialAppointmentFilters,
-		);
-		initialCacheRef.current = {
-			dayKey: initialDayKey,
-			appointments: cachedAppointments,
-			profile: getCachedProfile(),
-			barbers: getCachedBarbers(),
-			services: getCachedServices(),
-			products: getCachedProducts(),
-			paymentMethods: getCachedPaymentMethods(),
-		};
-	}
-	const initialCache = initialCacheRef.current || {
-		dayKey: formatDayKey(new Date()),
-		appointments: [],
-		profile: null,
-		barbers: [],
-		services: [],
-		products: [],
-		paymentMethods: [],
-	};
-	const [currentDate, setCurrentDate] = useState(new Date());
+	const initialCache = useAgendaStart(user);
+	const { currentDate, dayKey, todaySelected, prevDay, nextDay } = useAgendaDate();
 	const [errorMessage, setErrorMessage] = useState("");
 	const [feedbackMessage, setFeedbackMessage] = useState("");
-	const [dialogOpen, setDialogOpen] = useState(false);
-	const [editingAppt, setEditingAppt] = useState<any>(undefined);
-	const [defaultTimeSlot, setDefaultTimeSlot] = useState("09:00");
 	const [selectedAppointment, setSelectedAppointment] = useState<any>(null);
-	const appPageStartMarkedRef = useRef(false);
-
-	if (!appPageStartMarkedRef.current) {
-		appPageStartMarkedRef.current = true;
-		markStartupMetric("app-page:start", { route: "/app" });
-	}
 
 	const {
 		barbers,
@@ -84,10 +38,8 @@ export default function AppPage() {
 		agendaSubtitle,
 		shopName,
 	} = useAgendaTeam({ user, isAdmin, initialCache, setErrorMessage });
-	const dayKey = formatDayKey(currentDate);
 	const ownBarberId = user?.barbeiro_id || "";
 	const selectedBarberId = activeBarberId || ownBarberId || "";
-	const todaySelected = isToday(currentDate);
 
 	const {
 		services,
@@ -117,35 +69,14 @@ export default function AppPage() {
 		});
 	}, [dashboardReady, ensureCatalogLoaded, ensurePaymentMethodsLoaded]);
 
-	const prevDay = () => {
-		const next = new Date(currentDate);
-		next.setDate(next.getDate() - 1);
-		setCurrentDate(next);
-	};
-
-	const nextDay = () => {
-		const next = new Date(currentDate);
-		next.setDate(next.getDate() + 1);
-		setCurrentDate(next);
-	};
-
-	const openNewAppointment = useCallback(() => {
-		if (isAdmin && !selectedBarberId) {
-			setFeedbackMessage("Selecione uma agenda antes de adicionar cliente.");
-			return;
-		}
-		setEditingAppt(undefined);
-		setDefaultTimeSlot(todaySelected ? getDefaultTimeSlot() : "09:00");
-		setDialogOpen(true);
-		setFeedbackMessage("");
-	}, [isAdmin, selectedBarberId, todaySelected]);
-
-	const openDetails = (appointment: any) => {
-		setSelectedAppointment(null);
-		setEditingAppt(appointment);
-		setDefaultTimeSlot(appointment.time_slot || "09:00");
-		setDialogOpen(true);
-	};
+	const { dialogOpen, editingAppt, defaultTimeSlot, openNewAppointment, openDetails, closeDialog } =
+		useAppointmentDialog({
+			isAdmin,
+			selectedBarberId,
+			todaySelected,
+			setFeedbackMessage,
+			setSelectedAppointment,
+		});
 
 	const {
 		itemDraft,
@@ -292,7 +223,7 @@ export default function AppPage() {
 					defaultBarberId={selectedBarberId}
 					forcedBarberId={selectedBarberId}
 					defaultTimeSlot={defaultTimeSlot}
-					onClose={() => setDialogOpen(false)}
+					onClose={closeDialog}
 					onSave={reload}
 					onError={setErrorMessage}
 				/>
