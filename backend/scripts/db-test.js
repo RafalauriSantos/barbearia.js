@@ -32,6 +32,8 @@ async function assertSchemaReady(connectionString = process.env.DATABASE_URL) {
 		}
 		const tables = (await client.query("SELECT table_name AS v FROM information_schema.tables WHERE table_schema = 'public'")).rows.map((r) => r.v);
 		const functions = (await client.query("SELECT proname AS v FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public'")).rows.map((r) => r.v);
+		const canRead = await client.query("SELECT has_table_privilege('service_role', 'public.usuarios', 'SELECT') AS ok").then((r) => r.rows[0].ok).catch(() => false);
+		if (!canRead) problems.push("service_role sem acesso às tabelas de public");
 		for (const table of snapshot.tables) if (!tables.includes(table)) problems.push(`tabela ausente: ${table}`);
 		for (const fn of snapshot.functions) if (!functions.includes(fn.split("(")[0])) problems.push(`função ausente: ${fn.split("(")[0]}`);
 	} finally {
@@ -45,6 +47,14 @@ async function assertSchemaReady(connectionString = process.env.DATABASE_URL) {
 async function check() {
 	await assertSchemaReady();
 	console.log("Banco local em sincronia com as migrações.");
+}
+
+// A imagem atual do Supabase local não dá acesso a service_role em tabelas novas de public (projetos antigos dão,
+// por privilégios padrão). Sem isso a API devolve "permission denied". audit_logs fica de fora: a migração
+// 202607260002 só concede INSERT e SELECT a service_role, e o teste não pode ampliar isso.
+async function grantServiceRole(knex) {
+	const { rows } = await knex.raw("SELECT table_name AS t FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name <> 'audit_logs'");
+	for (const { t } of rows) await knex.raw(`GRANT ALL ON public."${t}" TO service_role`);
 }
 
 async function waitForPostgrest() {
@@ -73,6 +83,7 @@ async function migrate() {
 		const after = await countRows(knex);
 		const changed = Object.keys(after).filter((t) => before[t] !== undefined && before[t] !== after[t]);
 		console.log(changed.length === 0 ? "contagem de linhas inalterada" : `linhas mudaram em: ${changed.join(", ")}`);
+		await grantServiceRole(knex);
 		await knex.raw("NOTIFY pgrst, 'reload schema'");
 	} finally {
 		await knex.destroy();
