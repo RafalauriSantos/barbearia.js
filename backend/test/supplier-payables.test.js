@@ -1,52 +1,59 @@
 const t = require("tap");
+const { loadTestEnv, assertLocalOnly } = require("./support/local-guard");
 
-const adminUser = {
-	id: "admin-1",
-	role: "admin",
-	barbearia_id: "shop-1",
-};
+loadTestEnv();
+assertLocalOnly();
 
-function loadService(repository) {
-	require.cache[require.resolve("../src/repositories/supplierPayablesRepository")] = {
-		exports: repository,
-	};
-	delete require.cache[require.resolve("../src/services/supplierPayablesService")];
-	return require("../src/services/supplierPayablesService");
+const fx = require("./support/fixtures");
+const { sql, ownerWithShop, withFixtures } = require("./support/real-helpers");
+
+t.setTimeout(120000);
+
+async function insertPayable(ctx, shopId) {
+	const [row] = await sql(
+		`INSERT INTO contas_pagar_fornecedores (barbearia_id, origem_chave, fornecedor, descricao, valor, data_origem)
+		 VALUES ($1, $2, 'Fornecedor Fixture', 'Pomada', 25.50, '2026-06-01') RETURNING id`,
+		[shopId, `fx-${ctx.runId}-payable-${++ctx.counter}`],
+	);
+	return row.id;
 }
 
-t.test("supplier payable payment is idempotent", async (t) => {
-	let current = { id: "payable-1", status: "aberto" };
-	let payCount = 0;
-	const service = loadService({
-		findById: async () => current,
-		pay: async (_id, paymentDate) => {
-			payCount += 1;
-			current = { ...current, status: "pago", payment_date: paymentDate };
-			return current;
-		},
-	});
+t.test("supplier payable payment is idempotent", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const a = await ownerWithShop(ctx, app, "Dono A");
+		const id = await insertPayable(ctx, a.shop.id);
+		const pay = () => app.inject({ method: "POST", url: `/supplier-payables/${id}/pay`, headers: a.headers, payload: { payment_date: "2026-06-20" } });
 
-	const first = await service.pay(
-		"payable-1",
-		{ payment_date: "2026-06-20" },
-		adminUser,
-	);
-	const second = await service.pay(
-		"payable-1",
-		{ payment_date: "2026-06-20" },
-		adminUser,
-	);
+		const first = await pay();
+		const second = await pay();
 
-	t.equal(first.status, "pago");
-	t.equal(second.status, "pago");
-	t.equal(payCount, 1);
-});
+		t.equal(first.statusCode, 200);
+		t.equal(second.statusCode, 200);
+		t.equal(JSON.parse(first.payload).status, "pago");
+		t.equal(JSON.parse(second.payload).status, "pago");
+		const expenses = await sql("SELECT id FROM despesas WHERE conta_fornecedor_id = $1", [id]);
+		t.equal(expenses.length, 1, "a baixa gerou uma única despesa");
+		const [row] = await sql("SELECT status, despesa_id FROM contas_pagar_fornecedores WHERE id = $1", [id]);
+		t.equal(row.status, "pago");
+		t.equal(row.despesa_id, expenses[0].id);
+	}),
+);
 
-t.test("barber cannot manage supplier payables", async (t) => {
-	const service = loadService({});
+t.test("barber cannot manage supplier payables", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const a = await ownerWithShop(ctx, app, "Dono A");
+		const barberUser = await fx.createUser(ctx, { nome: "Barbeiro" });
+		await fx.createBarber(ctx, { shopId: a.shop.id, userId: barberUser.id });
+		const barberHeaders = await fx.loginAs(app, barberUser);
 
-	await t.rejects(
-		service.list({}, { role: "barbeiro", barbearia_id: "shop-1" }),
-		{ status: 403, code: "SUPPLIER_PAYABLES_FORBIDDEN" },
-	);
-});
+		const res = await app.inject({ method: "GET", url: "/supplier-payables", headers: barberHeaders });
+		t.equal(res.statusCode, 403);
+
+		// Mesma regra no serviço real, com o usuário real carregado do banco.
+		const AuthService = require("../src/services/authService");
+		const service = require("../src/services/supplierPayablesService");
+		const user = await AuthService.getCurrentUser(barberUser.id);
+		t.equal(user.role, "barbeiro");
+		await t.rejects(service.list({}, user), { status: 403, code: "SUPPLIER_PAYABLES_FORBIDDEN" });
+	}),
+);

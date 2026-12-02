@@ -1,102 +1,40 @@
-process.env.SUPABASE_URL = process.env.SUPABASE_URL || "http://localhost";
-process.env.SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || "anon";
 const t = require("tap");
-const jwt = require("jsonwebtoken");
+const { loadTestEnv, assertLocalOnly } = require("./support/local-guard");
 
-function clearAppCache() {
-	for (const modulePath of [
-		"../src/index",
-		"../src/app",
-		"../src/routes/index",
-		"../src/routes/services",
-		"../src/controllers/servicesController",
-		"../src/services/servicesService",
-		"../src/services/authService",
-	]) {
-		delete require.cache[require.resolve(modulePath)];
-	}
-}
+loadTestEnv();
+assertLocalOnly();
 
-function mockAuthRepository() {
-	require.cache[require.resolve("../src/repositories/authRepository")] = {
-		exports: {
-			findById: async (id) => ({
-				id,
-				email: "user@example.com",
-				role: "admin",
-				barbearia_id: "barbearia-1",
-				barbeiro_id: "barber-1",
-			}),
-		},
-	};
-}
+const { sql, ownerWithShop, withFixtures } = require("./support/real-helpers");
 
-function authHeaders() {
-	const { env } = require("../src/config/env");
-	const token = jwt.sign({ userId: "user-1" }, env.JWT_SECRET);
-	return { authorization: `Bearer ${token}` };
-}
+t.setTimeout(120000);
 
-t.test("GET /services returns list", async (t) => {
-	const repoPath = require.resolve("../src/repositories/servicesRepository");
-	mockAuthRepository();
-	// Mock repository
-	const mock = {
-		findAll: async ({ barbeariaId }) => [
-			{ id: "s1", name: "Corte", price: 40, barbearia_id: barbeariaId },
-		],
-		findById: async () => null,
-		create: async (p) => ({ id: "s2", ...p }),
-		update: async (id, u) => ({ id, ...u }),
-		remove: async () => true,
-	};
+t.test("GET /services returns list", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const a = await ownerWithShop(ctx, app, "Dono A");
+		const b = await ownerWithShop(ctx, app, "Dono B");
+		await sql("INSERT INTO servicos (barbearia_id, nome, preco) VALUES ($1, 'Corte', 40), ($2, 'Barba B', 20)", [a.shop.id, b.shop.id]);
 
-	require.cache[repoPath] = { exports: mock };
+		const res = await app.inject({ method: "GET", url: "/services", headers: a.headers });
+		t.equal(res.statusCode, 200);
+		const body = JSON.parse(res.payload);
+		t.ok(Array.isArray(body));
+		t.equal(body.length, 1);
+		t.equal(body[0].name, "Corte");
+		t.equal(body[0].price, 40);
+		t.equal(body[0].barbearia_id, a.shop.id);
+	}),
+);
 
-	clearAppCache();
-	const { buildApp } = require("../src/app");
-	const app = await buildApp();
+t.test("POST /services creates service", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const a = await ownerWithShop(ctx, app, "Dono A");
 
-	const res = await app.inject({
-		method: "GET",
-		url: "/services",
-		headers: authHeaders(),
-	});
-	t.equal(res.statusCode, 200);
-	const body = JSON.parse(res.payload);
-	t.ok(Array.isArray(body));
-	t.equal(body[0].barbearia_id, "barbearia-1");
-
-	await app.close();
-});
-
-t.test("POST /services creates service", async (t) => {
-	const repoPath = require.resolve("../src/repositories/servicesRepository");
-	mockAuthRepository();
-	const mock = {
-		findAll: async () => [],
-		create: async (p, { barbeariaId }) => ({
-			id: "s3",
-			...p,
-			barbearia_id: barbeariaId,
-		}),
-	};
-	require.cache[repoPath] = { exports: mock };
-
-	clearAppCache();
-	const { buildApp } = require("../src/app");
-	const app = await buildApp();
-
-	const res = await app.inject({
-		method: "POST",
-		url: "/services",
-		headers: authHeaders(),
-		payload: { name: "Teste", price: 10 },
-	});
-	t.equal(res.statusCode, 201);
-	const body = JSON.parse(res.payload);
-	t.equal(body.name, "Teste");
-	t.equal(body.barbearia_id, "barbearia-1");
-
-	await app.close();
-});
+		const res = await app.inject({ method: "POST", url: "/services", headers: a.headers, payload: { name: "Teste", price: 10 } });
+		t.equal(res.statusCode, 201);
+		const body = JSON.parse(res.payload);
+		t.equal(body.name, "Teste");
+		t.equal(body.barbearia_id, a.shop.id);
+		const rows = await sql("SELECT nome, preco::float AS preco, barbearia_id FROM servicos WHERE id = $1", [body.id]);
+		t.same(rows, [{ nome: "Teste", preco: 10, barbearia_id: a.shop.id }]);
+	}),
+);
