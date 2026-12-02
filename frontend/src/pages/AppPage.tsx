@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useFocusTrap } from "@/lib/useFocusTrap";
 import { AppointmentDialog } from "@/components/AppointmentDialog";
 import { AppointmentsList } from "@/components/AppointmentsList";
 import { BottomNav } from "@/components/BottomNav";
-import { IconButton, LoadingCard, Notice } from "@/components/ScreenPrimitives";
+import { IconButton, Notice } from "@/components/ScreenPrimitives";
 import {
 	deleteAppointment,
 	formatCurrency,
@@ -32,11 +31,12 @@ import {
 	measureStartupMetric,
 } from "@/lib/startupMetrics";
 import { useNavigate } from "react-router-dom";
-import { formatFiadoLabel, getAppointmentSummary } from "@/lib/agenda/atendimento";
 import { getAvatarColor, getInitials, isOwnBarber } from "@/lib/agenda/barbeiros";
 import { getDefaultTimeSlot } from "@/lib/agenda/horario";
 import { scheduleIdleTask } from "@/lib/agenda/ociosidade";
 import { PaymentQuickSheet } from "@/components/agenda/PaymentQuickSheet";
+import { AppointmentItemsSheet } from "@/components/agenda/AppointmentItemsSheet";
+import { useItemsDraft } from "@/hooks/agenda/useItemsDraft";
 const EMPTY_SUMMARY = {
 	totalReceived: 0,
 	totalClients: 0,
@@ -103,7 +103,6 @@ export default function AppPage() {
 	const [editingAppt, setEditingAppt] = useState<any>(undefined);
 	const [defaultTimeSlot, setDefaultTimeSlot] = useState("09:00");
 	const [selectedAppointment, setSelectedAppointment] = useState<any>(null);
-	const selectedAppointmentRef = useFocusTrap(() => setSelectedAppointment(null), !!selectedAppointment);
 	const [services, setServices] = useState<any[]>(initialCache.services || []);
 	const [products, setProducts] = useState<any[]>(initialCache.products || []);
 	const [paymentMethods, setPaymentMethods] = useState<any[]>(
@@ -115,10 +114,6 @@ export default function AppPage() {
 	const [isLoadingPaymentMethods, setIsLoadingPaymentMethods] = useState(
 		!initialCache.paymentMethods,
 	);
-	const [itemDraft, setItemDraft] = useState<{ services: any[]; products: any[] }>({ services: [], products: [] });
-	const [autoValueForDraft, setAutoValueForDraft] = useState(true);
-	const [isSavingItems, setIsSavingItems] = useState(false);
-	const [itemError, setItemError] = useState("");
 	const [barbers, setBarbers] = useState<any[]>(initialCache.barbers || []);
 	const [profile, setProfile] = useState<any>(initialCache.profile || null);
 	const [activeBarberId, setActiveBarberId] = useState("");
@@ -387,108 +382,24 @@ export default function AppPage() {
 		setDialogOpen(true);
 	};
 
+	const {
+		itemDraft,
+		itemError,
+		isSavingItems,
+		draftTotal,
+		setAutoValueForDraft,
+		startDraft,
+		updateDraftQuantity,
+		removeDraftItem,
+		addDraftItem,
+		saveDraftItems,
+	} = useItemsDraft({ selectedAppointment, setSelectedAppointment, reload });
+
 	const openQuickItems = useCallback((appointment: any) => {
 		void ensureCatalogLoaded();
-		const servicesDraft =
-			Array.isArray(appointment.services) ? appointment.services : [];
-		const productsDraft =
-			Array.isArray(appointment.products) ? appointment.products : [];
-		const itemsTotal = [...servicesDraft, ...productsDraft].reduce(
-			(sum: number, item: any) => sum + Number(item.price || 0) * Number(item.quantity || 1),
-			0,
-		);
-		const delta = Math.abs(Number(appointment.value || 0) - itemsTotal);
-		setAutoValueForDraft(delta < 0.01 || Number(appointment.value || 0) === 0);
-		setItemDraft({ services: servicesDraft, products: productsDraft });
-		setItemError("");
+		startDraft(appointment);
 		setSelectedAppointment(appointment);
-	}, [ensureCatalogLoaded]);
-
-	const updateDraftQuantity = (type: "services" | "products", id: string, quantity: number) => {
-		setItemDraft((prev) => ({
-			...prev,
-			[type]: prev[type].map((item: any) =>
-				item.id === id ? { ...item, quantity } : item,
-			),
-		}));
-	};
-
-	const removeDraftItem = (type: "services" | "products", id: string) => {
-		setItemDraft((prev) => ({
-			...prev,
-			[type]: prev[type].filter((item: any) => item.id !== id),
-		}));
-	};
-
-	const addDraftItem = (type: "services" | "products", item: any) => {
-		setItemDraft((prev) => {
-			const list = prev[type];
-			const existing = list.find((entry: any) => entry.id === item.id);
-			if (!existing) {
-				const nextItem = {
-					id: item.id,
-					name: item.name,
-					price: item.price,
-					quantity: 1,
-					...(type === "products" ?
-						{
-							purchase_type: item.purchase_type || "avista",
-							cost_price: Number(item.cost_price || 0),
-							supplier_name: item.supplier_name || "",
-							seller_commission_percent: Number(
-								item.seller_commission_percent || 0,
-							),
-						}
-					:	{}),
-				};
-				return {
-					...prev,
-					[type]: [...list, nextItem],
-				};
-			}
-			return {
-				...prev,
-				[type]: list.map((entry: any) =>
-					entry.id === item.id ?
-						{ ...entry, quantity: Number(entry.quantity || 1) + 1 }
-					:	entry,
-				),
-			};
-		});
-	};
-
-	const draftTotal = [...itemDraft.services, ...itemDraft.products].reduce(
-		(sum: number, item: any) => sum + Number(item.price || 0) * Number(item.quantity || 1),
-		0,
-	);
-
-	const saveDraftItems = async () => {
-		if (!selectedAppointment || isSavingItems) return;
-		setIsSavingItems(true);
-		setItemError("");
-		try {
-			const payload: any = {
-				services: itemDraft.services,
-				products: itemDraft.products,
-			};
-			if (autoValueForDraft) {
-				payload.value = draftTotal;
-			} else {
-				payload.value = Number(selectedAppointment.value || 0);
-			}
-			const updated = await updateAppointment(selectedAppointment.id, payload);
-			setSelectedAppointment(updated);
-			setItemDraft({
-				services: Array.isArray(updated.services) ? updated.services : [],
-				products: Array.isArray(updated.products) ? updated.products : [],
-			});
-			await reload();
-		} catch (error: any) {
-			setItemError(error?.message || "Falha ao atualizar itens.");
-		} finally {
-			setIsSavingItems(false);
-		}
-	};
+	}, [ensureCatalogLoaded, startDraft]);
 
 	const removeAppointment = async (appointment: any) => {
 		if (!window.confirm("Remover este cliente da agenda?")) return;
@@ -755,192 +666,24 @@ export default function AppPage() {
 			<BottomNav />
 
 			{selectedAppointment && (
-				<div
-					className="fixed inset-0 z-[100] flex items-end justify-center bg-black/70 px-0 backdrop-blur-sm"
-					onClick={() => setSelectedAppointment(null)}>
-					<div
-						ref={selectedAppointmentRef}
-						tabIndex={-1}
-						className="w-full max-w-[480px] rounded-t-lg border-x border-t border-border bg-background p-4 outline-none"
-						onClick={(event) => event.stopPropagation()}>
-						<p className="font-client text-xs font-semibold text-foreground-faint">
-							{selectedAppointment.time_slot}
-						</p>
-						<h2 className="mt-1 truncate font-logo text-lg text-foreground">
-							{selectedAppointment.client_name}
-						</h2>
-						<p className="mt-2 font-client text-sm text-foreground-faint">
-							{getAppointmentSummary(selectedAppointment)} ·{" "}
-							{formatCurrency(Number(selectedAppointment.value || 0))}
-							{(
-								selectedAppointment.status === "fiado" &&
-								selectedAppointment.prazo_date
-							) ?
-								` · Fiado ate ${formatFiadoLabel(selectedAppointment.prazo_date)}`
-							:	""}
-						</p>
-						<div className="mt-4 space-y-3">
-							{itemError && <Notice tone="error">{itemError}</Notice>}
-							<div className="rounded-md border border-border bg-card px-3 py-3">
-								<p className="font-client text-xs font-semibold text-foreground-faint">
-									Itens do atendimento
-								</p>
-								{(
-									itemDraft.services.length === 0 &&
-									itemDraft.products.length === 0
-								) ?
-									<p className="mt-2 font-client text-xs text-foreground-faint">
-										Sem itens adicionados.
-									</p>
-								:	<div className="mt-2 space-y-2">
-										{itemDraft.services.map((item: any) => (
-											<div
-												key={`service-${item.id}`}
-												className="flex items-center gap-2 rounded-md border border-border bg-background-deep px-2 py-2">
-												<span className="min-w-0 flex-1 truncate font-mono-ui text-[10px] text-foreground">
-													{item.name}
-												</span>
-												<input
-													type="number"
-													min="1"
-													value={item.quantity}
-													onChange={(event) =>
-														updateDraftQuantity(
-															"services",
-															item.id,
-															Math.max(1, Number(event.target.value || 1)),
-														)
-													}
-													className="w-16 rounded-md border border-border bg-secondary px-2 py-1 text-xs text-foreground"
-												/>
-												<button
-													type="button"
-													onClick={() => removeDraftItem("services", item.id)}
-													className="rounded-md border border-overdue/40 bg-overdue/10 px-2 py-1 font-mono-ui text-[9px] text-overdue">
-													remover
-												</button>
-											</div>
-										))}
-										{itemDraft.products.map((item: any) => (
-											<div
-												key={`product-${item.id}`}
-												className="flex items-center gap-2 rounded-md border border-border bg-background-deep px-2 py-2">
-												<span className="min-w-0 flex-1 truncate font-mono-ui text-[10px] text-foreground">
-													{item.name}
-												</span>
-												<input
-													type="number"
-													min="1"
-													value={item.quantity}
-													onChange={(event) =>
-														updateDraftQuantity(
-															"products",
-															item.id,
-															Math.max(1, Number(event.target.value || 1)),
-														)
-													}
-													className="w-16 rounded-md border border-border bg-secondary px-2 py-1 text-xs text-foreground"
-												/>
-												<button
-													type="button"
-													onClick={() => removeDraftItem("products", item.id)}
-													className="rounded-md border border-overdue/40 bg-overdue/10 px-2 py-1 font-mono-ui text-[9px] text-overdue">
-													remover
-												</button>
-											</div>
-										))}
-									</div>
-								}
-								<div className="mt-3 flex flex-wrap items-center gap-2">
-									<span className="font-client text-xs text-foreground-faint">
-										Total itens: {formatCurrency(draftTotal)}
-									</span>
-									<button
-										type="button"
-										onClick={() => setAutoValueForDraft(true)}
-										className="rounded-md border border-border px-2 py-1 font-client text-xs text-foreground-faint">
-										Usar total dos itens
-									</button>
-								</div>
-							</div>
-
-							<div className="rounded-md border border-border bg-card px-3 py-3">
-								<p className="font-client text-xs font-semibold text-foreground-faint">
-									Adicionar itens
-								</p>
-								{isLoadingCatalog ?
-									<LoadingCard label="Carregando catálogo" rows={2} />
-								:	<div className="mt-2 space-y-3">
-										<div>
-											<p className="mb-2 font-client text-[10px] font-semibold text-foreground-faint">
-												Serviços
-											</p>
-											{services.length === 0 ?
-												<p className="font-client text-xs text-foreground-faint">
-													Nenhum serviço cadastrado.
-												</p>
-											:	<div className="flex flex-wrap gap-2">
-													{services.map((service: any) => (
-														<button
-															key={service.id}
-															type="button"
-															onClick={() => addDraftItem("services", service)}
-															className="rounded-md border border-border bg-secondary px-2 py-1.5 font-mono-ui text-[10px] text-foreground">
-															{service.name} · {formatCurrency(service.price)}
-														</button>
-													))}
-												</div>
-											}
-										</div>
-										<div>
-											<p className="mb-2 font-client text-[10px] font-semibold text-foreground-faint">
-												Produtos
-											</p>
-											{products.length === 0 ?
-												<p className="font-client text-xs text-foreground-faint">
-													Nenhum produto cadastrado.
-												</p>
-											:	<div className="flex flex-wrap gap-2">
-													{products.map((product: any) => (
-														<button
-															key={product.id}
-															type="button"
-															onClick={() => addDraftItem("products", product)}
-															className="rounded-md border border-border bg-secondary px-2 py-1.5 font-mono-ui text-[10px] text-foreground">
-															{product.name} · {formatCurrency(product.price)}
-														</button>
-													))}
-												</div>
-											}
-										</div>
-									</div>
-								}
-							</div>
-
-							<div className="grid grid-cols-2 gap-2">
-								<button
-									type="button"
-									onClick={() => openDetails(selectedAppointment)}
-									className="rounded-md border border-border bg-card px-4 py-3 font-mono-ui text-xs text-foreground">
-									Ver detalhes
-								</button>
-								<button
-									type="button"
-									onClick={() => removeAppointment(selectedAppointment)}
-									className="rounded-md border border-overdue/40 bg-overdue/10 px-4 py-3 font-mono-ui text-xs text-overdue">
-									Remover
-								</button>
-							</div>
-							<button
-								type="button"
-								onClick={saveDraftItems}
-								disabled={isSavingItems}
-								className="w-full rounded-md bg-foreground px-4 py-3 font-mono-ui text-xs text-primary-foreground disabled:opacity-60">
-								{isSavingItems ? "Salvando..." : "Salvar itens"}
-							</button>
-						</div>
-					</div>
-				</div>
+				<AppointmentItemsSheet
+					appointment={selectedAppointment}
+					draft={itemDraft}
+					draftTotal={draftTotal}
+					itemError={itemError}
+					isSaving={isSavingItems}
+					services={services}
+					products={products}
+					isLoadingCatalog={isLoadingCatalog}
+					onClose={() => setSelectedAppointment(null)}
+					onUseItemsTotal={() => setAutoValueForDraft(true)}
+					onUpdateQuantity={updateDraftQuantity}
+					onRemoveItem={removeDraftItem}
+					onAddItem={addDraftItem}
+					onOpenDetails={openDetails}
+					onRemoveAppointment={removeAppointment}
+					onSave={saveDraftItems}
+				/>
 			)}
 
 			{paymentAppointment && (
