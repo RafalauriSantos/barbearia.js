@@ -10,7 +10,8 @@
 		"migrate:rollback": "knex migrate:rollback",
 		"typecheck": "tsc --noEmit",
 		"test": "node scripts/run-tests.js",
-		"test:file": "node scripts/run-tests.js"
+		"test:file": "node scripts/run-tests.js",
+		"db:test:snapshot": "node scripts/db-test.js snapshot"
 	},
 	"dependencies": {
 		"@fastify/helmet": "^13.1.0",
