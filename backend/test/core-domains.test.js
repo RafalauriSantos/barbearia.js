@@ -1,386 +1,222 @@
-process.env.SUPABASE_URL = process.env.SUPABASE_URL || "http://localhost";
-process.env.SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || "anon";
-
 const t = require("tap");
-const jwt = require("jsonwebtoken");
+const crypto = require("crypto");
+const path = require("path");
+const { execFileSync } = require("child_process");
+const { loadTestEnv, assertLocalOnly } = require("./support/local-guard");
 
-function clearAppCache() {
-	for (const modulePath of [
-		"../src/index",
-		"../src/app",
-		"../src/config/env",
-		"../src/routes/index",
-		"../src/routes/clients",
-		"../src/routes/products",
-		"../src/routes/expenses",
-		"../src/routes/appointments",
-		"../src/routes/barbers",
-		"../src/routes/profile",
-		"../src/routes/system",
-		"../src/controllers/clientsController",
-		"../src/controllers/productsController",
-		"../src/controllers/expensesController",
-		"../src/controllers/appointmentsController",
-		"../src/controllers/barbersController",
-		"../src/controllers/profileController",
-		"../src/controllers/systemController",
-		"../src/services/clientsService",
-		"../src/services/productsService",
-		"../src/services/expensesService",
-		"../src/services/appointmentsService",
-		"../src/services/barbersService",
-		"../src/services/profileService",
-		"../src/services/systemService",
-		"../src/services/authService",
-		"../src/repositories/supplierPayablesRepository",
-	]) {
-		delete require.cache[require.resolve(modulePath)];
-	}
-}
+loadTestEnv();
+assertLocalOnly();
 
-t.test("core CRUD routes respond through layered modules", async (t) => {
-	require.cache[require.resolve("../src/repositories/productsRepository")] = {
-		exports: {
-			findAll: async () => [{ id: "p1", name: "Pomada", price: 35 }],
-			findById: async () => ({ id: "p1", name: "Pomada", price: 35 }),
-			create: async (payload) => ({ id: "p2", ...payload }),
-			update: async (id, payload) => ({ id, ...payload }),
-			remove: async () => true,
-		},
-	};
+// O env da aplicação é lido na carga do módulo: o tenant padrão e a chave de debug (usados só por /reset) são definidos antes de qualquer require da app.
+const DEBUG_KEY = crypto.randomBytes(12).toString("hex");
+const DEFAULT_SHOP = crypto.randomUUID();
+process.env.ADMIN_DEBUG_KEY = DEBUG_KEY;
+process.env.DEFAULT_BARBEARIA_ID = DEFAULT_SHOP;
 
-	require.cache[require.resolve("../src/repositories/clientsRepository")] = {
-		exports: {
-			findFixedClients: async () => [
-				{ id: "c1", name: "Cliente fixo", package_total_cuts: 4 },
-			],
-			findFixedClientById: async () => ({
-				id: "c1",
-				name: "Cliente fixo",
-				package_total_cuts: 4,
-			}),
-			createFixedClient: async (payload) => ({ id: "c2", ...payload }),
-			updateFixedClient: async (id, payload) => ({ id, ...payload }),
-			removeFixedClient: async () => true,
-			createClientCut: async () => true,
-			findClientCutById: async () => ({ id: "cut-1" }),
-			updateClientCut: async () => true,
-			removeClientCut: async () => true,
-			findWaitlist: async () => [{ id: "w1", name: "Aguardando" }],
-			findWaitlistEntryById: async () => ({ id: "w1", name: "Aguardando" }),
-			createWaitlistEntry: async (payload) => ({ id: "w2", ...payload }),
-			updateWaitlistEntry: async (id, payload) => ({ id, ...payload }),
-			removeWaitlistEntry: async () => true,
-		},
-	};
+const fx = require("./support/fixtures");
+const { sql, ownerWithShop, barberWithLogin, withFixtures } = require("./support/real-helpers");
 
-	require.cache[require.resolve("../src/repositories/expensesRepository")] = {
-		exports: {
-			findAll: async ({ date, startDate } = {}) => [
-				{
-					id: "e1",
-					name: "Aluguel",
-					value: 100,
-					date: date || startDate || "2026-04-29",
-				},
-			],
-			findById: async () => ({ id: "e1", name: "Aluguel", value: 100 }),
-			create: async (payload) => ({ id: "e2", ...payload }),
-			update: async (id, payload) => ({ id, ...payload }),
-			remove: async () => true,
-		},
-	};
+t.setTimeout(120000);
 
-	require.cache[require.resolve("../src/repositories/appointmentsRepository")] = {
-		exports: {
-			findConflict: async () => null,
-			findAll: async ({ date, barbeariaId, barbeiroId } = {}) => [
-				{
-					id: "a1",
-					cliente_nome: "Rafael",
-					data: date || "2026-04-29",
-					hora: "10:00",
-					barbearia_id: barbeariaId,
-					barbeiro_id: barbeiroId,
-				},
-			],
-			findById: async () => ({
-				id: "a1",
-				cliente_nome: "Rafael",
-				barbearia_id: "barbearia-1",
-				barbeiro_id: "barber-1",
-			}),
-			create: async (payload, context) => ({
-				id: "a2",
-				...payload,
-				barbearia_id: context.barbeariaId,
-				barbeiro_id: context.barbeiroId,
-			}),
-			update: async (id, payload) => ({ id, ...payload }),
-			remove: async () => true,
-		},
-	};
-	require.cache[require.resolve("../src/repositories/receivablesRepository")] = {
-		exports: {
-			upsertFromAppointment: async () => null,
-			updateByAppointment: async () => null,
-		},
-	};
+const json = (res) => JSON.parse(res.payload);
 
-	require.cache[require.resolve("../src/repositories/barbersRepository")] = {
-		exports: {
-			findAllByBarbearia: async () => [
-				{ id: "barber-1", name: "Renan", nome: "Renan" },
-			],
-			findByIdInBarbearia: async () => ({
-				id: "barber-1",
-				name: "Renan",
-				nome: "Renan",
-				barbearia_id: "barbearia-1",
-			}),
-		},
-	};
+t.test("core CRUD routes respond through layered modules", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const a = await ownerWithShop(ctx, app, "Dono Domínios");
+		const renan = await barberWithLogin(ctx, app, a.shop, "Renan");
+		await sql("INSERT INTO produtos (barbearia_id, nome, preco) VALUES ($1, 'Pomada', 35)", [a.shop.id]);
+		await sql(
+			"INSERT INTO despesas (barbearia_id, descricao, valor, data) VALUES ($1, 'Aluguel', 100, '2026-04-29'), ($1, 'Energia', 80, '2026-04-01'), ($1, 'Fora do período', 50, '2026-05-15')",
+			[a.shop.id],
+		);
+		await sql("INSERT INTO lista_espera (barbearia_id, nome) VALUES ($1, 'Aguardando')", [a.shop.id]);
 
-	require.cache[require.resolve("../src/repositories/authRepository")] = {
-		exports: {
-			findById: async (id) => ({
-				id,
-				nome: "Renan",
-				email: "renan@kashflow.com",
-				role: "admin",
-				barbearia_id: "barbearia-1",
-				barbeiro_id: "barber-1",
-			}),
-		},
-	};
+		const products = await app.inject({ method: "GET", url: "/products", headers: a.headers });
+		t.equal(products.statusCode, 200);
+		t.equal(json(products)[0].name, "Pomada");
 
-	require.cache[require.resolve("../src/repositories/profileRepository")] = {
-		exports: {
-			get: async () => ({
-				shopName: "Gestor Barbearia",
+		const expenses = await app.inject({ method: "GET", url: "/expenses?date=2026-04-29", headers: a.headers });
+		t.equal(expenses.statusCode, 200);
+		t.equal(json(expenses)[0].date, "2026-04-29");
+		t.same(json(expenses).map((e) => e.name), ["Aluguel"], "filtro por dia traz só as despesas do dia");
+
+		const expensesPeriod = await app.inject({ method: "GET", url: "/expenses?start_date=2026-04-01&end_date=2026-04-30", headers: a.headers });
+		t.equal(expensesPeriod.statusCode, 200);
+		t.same(json(expensesPeriod).map((e) => e.name).sort(), ["Aluguel", "Energia"], "filtro por período exclui o que está fora");
+		t.ok(json(expensesPeriod).some((e) => e.date === "2026-04-01"));
+
+		const createdFixedClient = await app.inject({
+			method: "POST",
+			url: "/clients/fixed",
+			headers: a.headers,
+			payload: { name: "Mensalista", phone: "(11) 99999-0000", interval_days: 15, package_total_cuts: 4 },
+		});
+		t.equal(createdFixedClient.statusCode, 201);
+		t.equal(json(createdFixedClient).name, "Mensalista");
+		const clientId = json(createdFixedClient).id;
+		t.same(
+			await sql("SELECT nome, intervalo_dias, pacote_total_cortes FROM clientes WHERE id = $1", [clientId]),
+			[{ nome: "Mensalista", intervalo_dias: 15, pacote_total_cortes: 4 }],
+			"cliente fixo gravado no banco",
+		);
+
+		const fixedClients = await app.inject({ method: "GET", url: "/clients/fixed", headers: a.headers });
+		t.equal(fixedClients.statusCode, 200);
+		t.equal(json(fixedClients)[0].name, "Mensalista");
+
+		const createdCut = await app.inject({
+			method: "POST",
+			url: `/clients/fixed/${clientId}/cuts`,
+			headers: a.headers,
+			payload: { date: "2026-04-29", value: 45, paid: false },
+		});
+		t.equal(createdCut.statusCode, 201);
+		t.equal(json(createdCut).id, clientId);
+		t.same(
+			await sql("SELECT data::text AS data, valor::float AS valor, pago FROM cliente_cortes WHERE cliente_id = $1", [clientId]),
+			[{ data: "2026-04-29", valor: 45, pago: false }],
+			"corte gravado no banco",
+		);
+
+		const waitlist = await app.inject({ method: "GET", url: "/clients/waitlist", headers: a.headers });
+		t.equal(waitlist.statusCode, 200);
+		t.equal(json(waitlist)[0].name, "Aguardando");
+
+		const appointment = await app.inject({
+			method: "POST",
+			url: "/agendamentos",
+			headers: a.headers,
+			payload: { client_name: "Cliente", day_key: "2026-04-29", time_slot: "11:00", value: 40, barbeiro_id: renan.barber.id },
+		});
+		t.equal(appointment.statusCode, 201);
+		t.equal(json(appointment).client_name, "Cliente");
+		t.same(
+			await sql("SELECT barbeiro_id, data::text AS data, hora::text AS hora, total::float AS total, status_pagamento FROM agendamentos WHERE id = $1", [json(appointment).id]),
+			[{ barbeiro_id: renan.barber.id, data: "2026-04-29", hora: "11:00:00", total: 40, status_pagamento: "pendente" }],
+			"agendamento gravado no banco para o barbeiro informado",
+		);
+
+		const barbers = await app.inject({ method: "GET", url: "/barbers", headers: a.headers });
+		t.equal(barbers.statusCode, 200);
+		t.ok(json(barbers).some((b) => b.name === "Renan"));
+
+		const profile = await app.inject({ method: "GET", url: "/profile", headers: a.headers });
+		t.equal(profile.statusCode, 200);
+		t.equal(json(profile).shopName, "Dono Domínios");
+
+		const updatedProfile = await app.inject({
+			method: "PUT",
+			url: "/profile",
+			headers: a.headers,
+			payload: {
+				shopName: "Gestor Barbearia Prime",
 				barberName: "Rafael",
-			}),
-			upsert: async (payload) => ({ id: "singleton", ...payload }),
-		},
-	};
-
-	require.cache[require.resolve("../src/repositories/systemRepository")] = {
-		exports: {
-			reset: async () => true,
-		},
-	};
-
-	let sentTestEmail;
-	require.cache[require.resolve("../src/services/emailService")] = {
-		exports: {
-			sendCustomEmail: async (payload) => {
-				sentTestEmail = payload;
-				return { messageId: "test-message" };
+				phone: "(11) 99999-9999",
+				address: "Rua Central, 100",
+				openingTime: "08:00",
+				closingTime: "19:00",
+				appointmentDuration: 45,
+				scheduleInterval: 15,
 			},
-		},
-	};
+		});
+		t.equal(updatedProfile.statusCode, 200);
+		t.equal(json(updatedProfile).appointmentDuration, 45);
+		t.same(
+			await sql("SELECT nome, duracao_atendimento_min, intervalo_agenda_min, horario_fechamento::text AS fechamento FROM barbearias WHERE id = $1", [a.shop.id]),
+			[{ nome: "Gestor Barbearia Prime", duracao_atendimento_min: 45, intervalo_agenda_min: 15, fechamento: "19:00:00" }],
+			"perfil gravado no banco",
+		);
+	}),
+);
 
-	clearAppCache();
-	require.cache[require.resolve("../src/repositories/supplierPayablesRepository")] = {
-		exports: { syncFromAppointment: async () => null },
-	};
-	const { env } = require("../src/config/env");
-	const { buildApp } = require("../src/app");
-	const app = await buildApp();
-	const token = jwt.sign({ userId: "user-1" }, env.JWT_SECRET);
-	const authHeaders = { authorization: `Bearer ${token}` };
+t.test("debug routes reset only the default shop and validate the test email request", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		// Barbearia padrão (a que o /reset limpa) e uma barbearia vizinha que não pode ser tocada.
+		const defaultOwner = await fx.createUser(ctx, { nome: "Dono Padrão" });
+		await sql("INSERT INTO barbearias (id, nome, usuario_dono_id) VALUES ($1, 'Padrão', $2)", [DEFAULT_SHOP, defaultOwner.id]);
+		ctx.shops.push(DEFAULT_SHOP);
+		const other = await ownerWithShop(ctx, app, "Dono Vizinho");
 
-	const products = await app.inject({
-		method: "GET",
-		url: "/products",
-		headers: authHeaders,
-	});
-	t.equal(products.statusCode, 200);
-	t.equal(JSON.parse(products.payload)[0].name, "Pomada");
+		const seed = async (shopId) => {
+			const [service] = await sql("INSERT INTO servicos (barbearia_id, nome, preco) VALUES ($1, 'Corte', 40) RETURNING id", [shopId]);
+			const [product] = await sql("INSERT INTO produtos (barbearia_id, nome, preco) VALUES ($1, 'Gel', 25) RETURNING id", [shopId]);
+			const [appt] = await sql(
+				"INSERT INTO agendamentos (barbearia_id, cliente_nome, data, hora, total) VALUES ($1, 'Cliente', '2026-06-15', '10:00', 65) RETURNING id",
+				[shopId],
+			);
+			await sql("INSERT INTO agendamento_servicos (barbearia_id, agendamento_id, servico_id, nome_servico, preco_unitario, subtotal) VALUES ($3, $1, $2, 'Corte', 40, 40)", [appt.id, service.id, shopId]);
+			await sql("INSERT INTO agendamento_produtos (barbearia_id, agendamento_id, produto_id, nome_produto, preco_unitario, subtotal) VALUES ($3, $1, $2, 'Gel', 25, 25)", [appt.id, product.id, shopId]);
+			await sql("INSERT INTO despesas (barbearia_id, descricao, valor, data) VALUES ($1, 'Aluguel', 100, '2026-06-01')", [shopId]);
+			const [client] = await sql("INSERT INTO clientes (barbearia_id, nome) VALUES ($1, 'Fixo') RETURNING id", [shopId]);
+			await sql("INSERT INTO cliente_cortes (cliente_id, barbearia_id, data, valor) VALUES ($1, $2, '2026-06-15', 45)", [client.id, shopId]);
+			await sql("INSERT INTO lista_espera (barbearia_id, nome) VALUES ($1, 'Aguardando')", [shopId]);
+			await sql("INSERT INTO contas_receber (barbearia_id, nome_cliente, descricao, valor, data_divida) VALUES ($1, 'Devedor', 'Dívida', 30, '2026-06-10')", [shopId]);
+		};
+		const state = async (shopId) =>
+			(
+				await sql(
+					`SELECT
+					   (SELECT count(*)::int FROM agendamentos WHERE barbearia_id = $1) AS agendamentos,
+					   (SELECT count(*)::int FROM agendamento_servicos s JOIN agendamentos a ON a.id = s.agendamento_id WHERE a.barbearia_id = $1) AS itens_servico,
+					   (SELECT count(*)::int FROM agendamento_produtos p JOIN agendamentos a ON a.id = p.agendamento_id WHERE a.barbearia_id = $1) AS itens_produto,
+					   (SELECT count(*)::int FROM despesas WHERE barbearia_id = $1) AS despesas,
+					   (SELECT count(*)::int FROM clientes WHERE barbearia_id = $1 AND ativo) AS clientes_ativos,
+					   (SELECT count(*)::int FROM cliente_cortes WHERE barbearia_id = $1) AS cortes,
+					   (SELECT count(*)::int FROM lista_espera WHERE barbearia_id = $1) AS espera,
+					   (SELECT count(*)::int FROM contas_receber WHERE barbearia_id = $1) AS receber,
+					   (SELECT count(*)::int FROM produtos WHERE barbearia_id = $1 AND ativo) AS produtos_ativos,
+					   (SELECT count(*)::int FROM servicos WHERE barbearia_id = $1 AND ativo) AS servicos_ativos`,
+					[shopId],
+				)
+			)[0];
+		await seed(DEFAULT_SHOP);
+		await seed(other.shop.id);
+		const untouched = await state(other.shop.id);
+		t.equal((await state(DEFAULT_SHOP)).agendamentos, 1, "dados do tenant padrão criados");
 
-	const expenses = await app.inject({
-		method: "GET",
-		url: "/expenses?date=2026-04-29",
-		headers: authHeaders,
-	});
-	t.equal(expenses.statusCode, 200);
-	t.equal(JSON.parse(expenses.payload)[0].date, "2026-04-29");
+		const unauthorized = await app.inject({ method: "DELETE", url: "/reset", headers: { "x-admin-debug-key": "chave-errada" } });
+		t.equal(unauthorized.statusCode, 401, "sem a chave de debug o reset é recusado");
+		t.equal((await state(DEFAULT_SHOP)).agendamentos, 1, "reset recusado não apagou nada");
 
-	const expensesPeriod = await app.inject({
-		method: "GET",
-		url: "/expenses?start_date=2026-04-01&end_date=2026-04-30",
-		headers: authHeaders,
-	});
-	t.equal(expensesPeriod.statusCode, 200);
-	t.equal(JSON.parse(expensesPeriod.payload)[0].date, "2026-04-01");
+		const reset = await app.inject({ method: "DELETE", url: "/reset", headers: { "x-admin-debug-key": DEBUG_KEY } });
+		t.equal(reset.statusCode, 204);
+		t.same(
+			await state(DEFAULT_SHOP),
+			{ agendamentos: 0, itens_servico: 0, itens_produto: 0, despesas: 0, clientes_ativos: 0, cortes: 0, espera: 0, receber: 0, produtos_ativos: 0, servicos_ativos: 0 },
+			"reset apagou os dados do tenant padrão e desativou clientes, produtos e serviços",
+		);
+		t.same(await state(other.shop.id), untouched, "a barbearia vizinha não foi tocada");
 
-	const fixedClients = await app.inject({
-		method: "GET",
-		url: "/clients/fixed",
-		headers: authHeaders,
-	});
-	t.equal(fixedClients.statusCode, 200);
-	t.equal(JSON.parse(fixedClients.payload)[0].name, "Cliente fixo");
+		const missingRecipient = await app.inject({ method: "POST", url: "/test-email", headers: { "x-admin-debug-key": DEBUG_KEY }, payload: {} });
+		t.equal(missingRecipient.statusCode, 400);
+		t.equal(json(missingRecipient).code, "EMAIL_TO_REQUIRED");
 
-	const createdFixedClient = await app.inject({
-		method: "POST",
-		url: "/clients/fixed",
-		headers: authHeaders,
-		payload: {
-			name: "Mensalista",
-			phone: "(11) 99999-0000",
-			interval_days: 15,
-			package_total_cuts: 4,
-		},
-	});
-	t.equal(createdFixedClient.statusCode, 201);
-	t.equal(JSON.parse(createdFixedClient.payload).name, "Mensalista");
-
-	const createdCut = await app.inject({
-		method: "POST",
-		url: "/clients/fixed/c1/cuts",
-		headers: authHeaders,
-		payload: {
-			date: "2026-04-29",
-			value: 45,
-			paid: false,
-		},
-	});
-	t.equal(createdCut.statusCode, 201);
-	t.equal(JSON.parse(createdCut.payload).id, "c1");
-
-	const waitlist = await app.inject({
-		method: "GET",
-		url: "/clients/waitlist",
-		headers: authHeaders,
-	});
-	t.equal(waitlist.statusCode, 200);
-	t.equal(JSON.parse(waitlist.payload)[0].name, "Aguardando");
-
-	const appointment = await app.inject({
-		method: "POST",
-		url: "/agendamentos",
-		headers: authHeaders,
-		payload: {
-			client_name: "Cliente",
-			day_key: "2026-04-29",
-			time_slot: "11:00",
-			value: 40,
-			barbeiro_id: "barber-1",
-		},
-	});
-	t.equal(appointment.statusCode, 201);
-	t.equal(JSON.parse(appointment.payload).client_name, "Cliente");
-
-	const barbers = await app.inject({
-		method: "GET",
-		url: "/barbers",
-		headers: authHeaders,
-	});
-	t.equal(barbers.statusCode, 200);
-	t.equal(JSON.parse(barbers.payload)[0].name, "Renan");
-
-	const profile = await app.inject({
-		method: "GET",
-		url: "/profile",
-		headers: authHeaders,
-	});
-	t.equal(profile.statusCode, 200);
-	t.equal(JSON.parse(profile.payload).shopName, "Gestor Barbearia");
-
-	const updatedProfile = await app.inject({
-		method: "PUT",
-		url: "/profile",
-		headers: authHeaders,
-		payload: {
-			shopName: "Gestor Barbearia Prime",
-			barberName: "Rafael",
-			phone: "(11) 99999-9999",
-			address: "Rua Central, 100",
-			openingTime: "08:00",
-			closingTime: "19:00",
-			appointmentDuration: 45,
-			scheduleInterval: 15,
-		},
-	});
-	t.equal(updatedProfile.statusCode, 200);
-	t.equal(JSON.parse(updatedProfile.payload).appointmentDuration, 45);
-
-	await app.close();
-
-	process.env.ADMIN_DEBUG_KEY = "test-debug-key";
-	clearAppCache();
-	const debugApp = await buildApp();
-
-	const reset = await debugApp.inject({
-		method: "DELETE",
-		url: "/reset",
-		headers: { "x-admin-debug-key": "test-debug-key" },
-	});
-	t.equal(reset.statusCode, 204);
-
-	const missingRecipient = await debugApp.inject({
-		method: "POST",
-		url: "/test-email",
-		headers: { "x-admin-debug-key": "test-debug-key" },
-		payload: {},
-	});
-	t.equal(missingRecipient.statusCode, 400);
-	t.equal(JSON.parse(missingRecipient.payload).code, "EMAIL_TO_REQUIRED");
-
-	const testEmail = await debugApp.inject({
-		method: "POST",
-		url: "/test-email",
-		headers: { "x-admin-debug-key": "test-debug-key" },
-		payload: {
-			to: "rafael@example.com",
-			subject: "Teste Brevo",
-			text: "Mensagem de teste",
-		},
-	});
-	t.equal(testEmail.statusCode, 200);
-	t.equal(JSON.parse(testEmail.payload).ok, true);
-	t.same(sentTestEmail, {
-		to: "rafael@example.com",
-		subject: "Teste Brevo",
-		text: "Mensagem de teste",
-	});
-
-	await debugApp.close();
-});
+		// Sem provedor de e-mail configurado na suíte local (Brevo/SMTP são zerados), a rota real responde pelo caminho local.
+		// Limite: o conteúdo entregue (to/subject/text) não é observável sem um capturador SMTP (ver relatório).
+		const testEmail = await app.inject({
+			method: "POST",
+			url: "/test-email",
+			headers: { "x-admin-debug-key": DEBUG_KEY },
+			payload: { to: "rafael@example.com", subject: "Teste Brevo", text: "Mensagem de teste" },
+		});
+		t.equal(testEmail.statusCode, 200);
+		t.equal(json(testEmail).ok, true);
+	}),
+);
 
 t.test("system routes are not available in production", async (t) => {
-	const previousNodeEnv = process.env.NODE_ENV;
-	const previousJwtSecret = process.env.JWT_SECRET;
-
-	process.env.NODE_ENV = "production";
-	process.env.JWT_SECRET = "production-test-secret-with-at-least-32-chars";
-
-	t.teardown(() => {
-		if (previousNodeEnv === undefined) {
-			delete process.env.NODE_ENV;
-		} else {
-			process.env.NODE_ENV = previousNodeEnv;
-		}
-
-		if (previousJwtSecret === undefined) {
-			delete process.env.JWT_SECRET;
-		} else {
-			process.env.JWT_SECRET = previousJwtSecret;
-		}
-
-		clearAppCache();
+	// NODE_ENV é lido na carga do módulo: a aplicação real sobe em processo filho em modo production.
+	const script = `require("./src/app").buildApp().then(async (app) => {
+		const reset = await app.inject({ method: "DELETE", url: "/reset" });
+		const email = await app.inject({ method: "POST", url: "/test-email" });
+		console.log(JSON.stringify({ reset: reset.statusCode, email: email.statusCode }));
+		await app.close();
+	})`;
+	const out = execFileSync(process.execPath, ["-r", "tsx/cjs", "-e", script], {
+		cwd: path.join(__dirname, ".."),
+		env: { ...process.env, NODE_ENV: "production", JWT_SECRET: "production-test-secret-with-at-least-32-chars" },
+		encoding: "utf8",
 	});
-
-	clearAppCache();
-	const { buildApp } = require("../src/app");
-	const app = await buildApp();
-
-	const reset = await app.inject({ method: "DELETE", url: "/reset" });
-	t.equal(reset.statusCode, 404);
-
-	const testEmail = await app.inject({ method: "POST", url: "/test-email" });
-	t.equal(testEmail.statusCode, 404);
-
-	await app.close();
+	const result = out.split("\n").find((line) => line.startsWith('{"reset"'));
+	t.same(JSON.parse(result), { reset: 404, email: 404 });
 });
