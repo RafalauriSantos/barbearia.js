@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { useFocusTrap } from "@/lib/useFocusTrap";
 import { LoadingCard, Notice } from "@/components/ScreenPrimitives";
 import { formatCurrency } from "@/lib/store";
@@ -22,11 +23,16 @@ export function AppointmentItemsSheet({
 	onSave,
 }: any) {
 	const containerRef = useFocusTrap(onClose);
+	// Num toque, o navegador manda um clique para o que está sob o dedo logo depois de o painel abrir,
+	// e esse clique cai neste fundo. shortcut: ignora cliques no fundo por 400 ms, troque por abrir o painel no click.
+	const abertoEm = useRef(Date.now());
 
 	return (
 			<div
 				className="fixed inset-0 z-[100] flex items-end justify-center bg-black/70 px-0 backdrop-blur-sm"
-				onClick={() => onClose()}>
+				onClick={() => {
+					if (Date.now() - abertoEm.current > 400) onClose();
+				}}>
 				<div
 					ref={containerRef}
 					tabIndex={-1}
