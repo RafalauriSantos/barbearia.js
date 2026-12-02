@@ -27,9 +27,9 @@ Prioridade: **Alta** (afeta usuários ou dados), **Média** (risco ou dívida qu
 |---|---|---|---|
 | T1 | Alta | Os testes do backend (`npm test`) apontam para o Supabase de produção e gravam dados reais. | Criar um projeto Supabase separado para testes e apontar o `.env` de teste para ele. |
 | T2 | Alta | O `npm test` do backend teve 1 falha (timeout do login) quando o banco estava pausado. Não foi rodado depois que o banco voltou. | Rodar de novo contra o banco de teste (T1). |
-| T3 | Média | Os testes E2E antigos (`frontend/e2e/`) usam respostas simuladas da API, então não provam o funcionamento real. | Migrar os fluxos críticos para o teste ao vivo (`e2e-live/`). |
-| T4 | Média | O teste de antibot em `e2e-live/live-site.spec.js` vai falhar enquanto o antibot estiver desligado. | Pular esse teste enquanto o antibot estiver desligado, ou ligar a flag de verificação. |
-| T5 | Baixa | O teste de conta (`e2e-live/account-flow.spec.js`) cria dados reais. Só roda com autorização. | Manter com a trava atual, ou trocar por um banco de teste (T1). |
+| T3 | Média | Os testes E2E antigos (`frontend/e2e/`) usam respostas simuladas da API, então não provam o funcionamento real. | Migrar os fluxos críticos para o teste ao vivo contra o ambiente local (fases 2 e 3). |
+| T4 | Média | O teste de antibot em `e2e-prod/read/live-site.spec.js` vai falhar enquanto o antibot estiver desligado em produção. Roda só por `npm run test:prod:read` (feito, fase 1; sem `test.skip`). | Ligar a flag de verificação em produção ou aceitar a falha desse comando manual. |
+| T5 | Baixa | Os testes de conta e de e-mail (`e2e-prod/write/`) criam dados reais. Rodam só por `npm run test:prod:write`, com `ALLOW_PROD_TESTS=1`, `E2E_ALLOW_WRITES=1` e credenciais (feito, fase 1). | Manter assim; nunca no CI. |
 
 ## Código
 
@@ -70,9 +70,13 @@ Prioridade: **Alta** (afeta usuários ou dados), **Média** (risco ou dívida qu
 
 | # | Prioridade | Problema | Próximo passo |
 |---|---|---|---|
-| T6 | Alta | A cadeia de migrações não roda num banco vazio. A migração `202604290001_initial_schema` carrega o `schema.sql` completo (já com as tabelas finais), e as migrações seguintes tentam criar as mesmas tabelas de novo. Em produção isso passa porque o banco já existe. | Tornar as migrações idempotentes ou transformar o `schema.sql` em linha de base, e testar a cadeia do zero no CI. |
-| T7 | Alta | Só 4 dos 30 arquivos de teste do backend rodam no `npm test`. Os outros 26 nunca rodaram. | Trocar o `npm test` por um runner que execute todos os arquivos. |
+| T6 | Alta | Feito na fase 1 (sem mudar migração). A cadeia de 21 migrações já roda do zero (as duas que recriavam tabelas usam `createTableIfNotExists`); o diagnóstico antigo estava desatualizado. `migrations-chain.test.js` prova, em banco descartável: cadeia do zero, segunda execução sem efeito e banco já registrado sem mudança. O `schema.sql` NÃO é o schema final (22 tabelas e 12 funções só com a cadeia); a referência é `backend/test/support/schema-after-chain.snapshot.json`. | Manter o snapshot revisado quando uma migração nova entrar (`npm run db:test:snapshot`). |
+| T7 | Alta | Feito na fase 1. `npm test` usa `scripts/run-tests.js`, que roda todos os `*.test.*` e falha se algum não rodar, pular ou não imprimir resumo. | Nenhum. |
 | T8 | Alta | 19 dos 30 arquivos de teste do backend substituem módulos com `require.cache` (isso é mock). Só 11 usam a aplicação real. | Reescrever contra o banco local, com dados criados de verdade (usuários, barbearias, serviços). |
-| T9 | Média | `security-improvements.test.js` falha 28 de 36 verificações. O motivo é que o token de teste aponta para um usuário que não existe no banco real. | Criar a fixture real no banco de teste e reexecutar. |
-| T10 | Média | `auth.test.js` falha 6 de 41 verificações contra o banco local. | Investigar cada falha, sem alterar o teste para passar. |
+| T9 | Média | Feito (commit `0b7bc5e`). A causa não era usuário inexistente: o teste fixava um `JWT_SECRET` diferente do configurado. Hoje 36 de 36. As fixtures reais (`test/support/fixtures.js`) estão prontas e provadas; entram nos testes quando os mocks saírem (fase 2). | Fase 2. |
+| T10 | Média | Feito na fase 1. A causa: o teste calculava o hash do código com `sha256`, e o `authService` usa `pbkdf2Sync`. Só a preparação do teste mudou; asserções intactas. | Nenhum. |
 | T11 | Média | O frontend tem 16 arquivos de teste com `vi.mock`/`vi.fn`. | Substituir por testes no navegador contra o ambiente local. |
+| T12 | Alta | Num Supabase local novo, `service_role` não tem acesso às tabelas de `public` (a imagem atual não cria privilégios padrão). O login real devolvia 500 (`permission denied for table usuarios`). Projetos antigos têm esses privilégios por padrão, então produção funciona hoje. `npm run db:test:migrate` concede o acesso só no banco local. | Decidir se o projeto passa a conceder `service_role` em migração (afeta produção; precisa de revisão) para não depender do padrão da plataforma. |
+| T13 | Média | Testes antigos (fase 2 os reescreve) gravam em `audit_logs` do banco local (cerca de 18 linhas por `npm test`), e `audit_logs` não aceita DELETE. O critério 17 (sem resíduo) só fecha quando esses testes saírem do mock. | Fase 2. |
+| T14 | Baixa | `npm run migrate` e `npm start` não funcionam em `node` puro (`knexfile.js` e `start` carregam arquivos `.ts`); só funcionam sob `tsx`, como o CI faz. Os comandos `db:test:*` não dependem do `knexfile.js`. | Decidir se vale corrigir; fora do escopo dos testes. |
+| T15 | Baixa | 12 arquivos de teste usam `process.env.SUPABASE_URL \|\| "http://localhost"`, e `authService.ts` (`wrapRepo`) devolve funções falsas quando o repositório não tem o método. | Fase 2. |
