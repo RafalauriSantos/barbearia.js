@@ -9,7 +9,8 @@
 		"migrate": "knex migrate:latest",
 		"migrate:rollback": "knex migrate:rollback",
 		"typecheck": "tsc --noEmit",
-		"test": "tsx test/worker-runtime.test.js && tsx test/worker-rate-limiter.test.js && tsx test/security-headers.test.js && tsx test/security-improvements.test.js"
+		"test": "node scripts/run-tests.js",
+		"test:file": "node scripts/run-tests.js"
 	},
 	"dependencies": {
 		"@fastify/helmet": "^13.1.0",
