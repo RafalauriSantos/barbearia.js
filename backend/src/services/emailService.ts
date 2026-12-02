@@ -197,7 +197,8 @@ async function sendViaBrevo(message: any, runtimeEnv?: any) {
 
 	let response: any;
 	try {
-		response = await fetchWithTimeout(BREVO_API_URL, {
+		// BREVO_API_URL existe só para a suíte de testes apontar a um servidor local; em produção vale o padrão.
+		response = await fetchWithTimeout(getEnvValue("BREVO_API_URL", runtimeEnv) || BREVO_API_URL, {
 			method: "POST",
 			headers: {
 				"accept": "application/json",
