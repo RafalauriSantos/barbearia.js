@@ -11,6 +11,9 @@
 		"typecheck": "tsc --noEmit",
 		"test": "node scripts/run-tests.js",
 		"test:file": "node scripts/run-tests.js",
+		"db:test:check": "node scripts/db-test.js check",
+		"db:test:migrate": "node scripts/db-test.js migrate",
+		"db:test:reset": "node scripts/db-test.js reset",
 		"db:test:snapshot": "node scripts/db-test.js snapshot"
 	},
 	"dependencies": {

@@ -5,6 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const { spawn } = require("child_process");
 const { assertLocalOnly, loadTestEnv } = require("../test/support/local-guard");
+const { assertSchemaReady, OutOfSyncError, EXIT_OUT_OF_SYNC } = require("./db-test");
 
 const backendDir = path.join(__dirname, "..");
 const testDir = path.join(backendDir, "test");
@@ -78,6 +79,14 @@ async function main() {
 	} catch (err) {
 		console.error(`TRAVA DE BANCO LOCAL: ${err.message}`);
 		process.exit(2);
+	}
+
+	try {
+		await assertSchemaReady();
+	} catch (err) {
+		if (!(err instanceof OutOfSyncError)) throw err;
+		console.error(err.message);
+		process.exit(EXIT_OUT_OF_SYNC);
 	}
 
 	const discovered = discover();
