@@ -19,6 +19,18 @@ async function ownerWithShop(ctx, app, nome) {
 	return { owner, shop, headers: await fx.loginAs(app, owner) };
 }
 
+// Barbeiro (não dono) com usuário próprio, vinculado à barbearia, e login real.
+async function barberWithLogin(ctx, app, shop, nome = "Barbeiro Fixture") {
+	const user = await fx.createUser(ctx, { nome });
+	const barber = await fx.createBarber(ctx, { shopId: shop.id, userId: user.id, nome });
+	return { user, barber, headers: await fx.loginAs(app, user) };
+}
+
+// Forma de pagamento padrão da barbearia (criada junto com ela) pelo código, ex.: "pix".
+async function paymentMethodId(shopId, codigo = "pix") {
+	return (await sql("SELECT id FROM formas_pagamento WHERE barbearia_id = $1 AND codigo = $2", [shopId, codigo]))[0].id;
+}
+
 // Cria contexto + app real, roda o teste e garante limpeza sem resíduo.
 async function withFixtures(t, fn) {
 	const before = await fx.countAllTables();
@@ -34,4 +46,4 @@ async function withFixtures(t, fn) {
 	t.same(await fx.countAllTables(), before, "sem resíduo no banco");
 }
 
-module.exports = { sql, ownerWithShop, withFixtures };
+module.exports = { sql, ownerWithShop, barberWithLogin, paymentMethodId, withFixtures };

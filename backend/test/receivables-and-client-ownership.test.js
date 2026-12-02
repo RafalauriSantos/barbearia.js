@@ -1,316 +1,218 @@
-process.env.SUPABASE_URL = process.env.SUPABASE_URL || "http://localhost";
-process.env.SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || "anon";
-
 const t = require("tap");
+const { loadTestEnv, assertLocalOnly } = require("./support/local-guard");
 
-const adminUser = {
-	id: "00000000-0000-4000-8000-000000000001",
-	role: "admin",
-	barbearia_id: "00000000-0000-4000-8000-000000000010",
-	barbeiro_id: "00000000-0000-4000-8000-000000000020",
-};
+loadTestEnv();
+assertLocalOnly();
 
-const barberUser = {
-	id: "00000000-0000-4000-8000-000000000002",
-	role: "barbeiro",
-	barbearia_id: adminUser.barbearia_id,
-	barbeiro_id: "00000000-0000-4000-8000-000000000021",
-};
+const { sql, ownerWithShop, barberWithLogin, paymentMethodId, withFixtures } = require("./support/real-helpers");
 
-function mockModule(path, exports) {
-	require.cache[require.resolve(path)] = { exports };
+t.setTimeout(120000);
+
+const json = (res) => JSON.parse(res.payload);
+const insertClient = async (shopId, barberId, nome) =>
+	(await sql("INSERT INTO clientes (barbearia_id, barbeiro_id, nome) VALUES ($1, $2, $3) RETURNING id", [shopId, barberId, nome]))[0].id;
+const ownerBarberId = async (shopId) => (await sql("SELECT id FROM barbeiros WHERE barbearia_id = $1 AND cargo = 'dono'", [shopId]))[0].id;
+
+// Dono com barbearia e dois barbeiros reais (cada um com login), cada qual com um cliente fixo.
+async function setupClients(ctx, app) {
+	const a = await ownerWithShop(ctx, app, "Dono Clientes");
+	const b1 = await barberWithLogin(ctx, app, a.shop, "Barbeiro Um");
+	const b2 = await barberWithLogin(ctx, app, a.shop, "Barbeiro Dois");
+	const c1 = await insertClient(a.shop.id, b1.barber.id, "Cliente do Um");
+	const c2 = await insertClient(a.shop.id, b2.barber.id, "Cliente do Dois");
+	return { ...a, b1, b2, c1, c2 };
 }
 
-function loadClientsService({
-	clientsRepository,
-	barbersRepository,
-	appointmentsService = {},
-}) {
-	mockModule("../src/repositories/clientsRepository", clientsRepository);
-	mockModule("../src/repositories/barbersRepository", barbersRepository);
-	mockModule("../src/services/appointmentsService", appointmentsService);
-	delete require.cache[require.resolve("../src/services/clientsService")];
-	return require("../src/services/clientsService");
-}
+t.test("barber only lists clients assigned to their own profile", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const s = await setupClients(ctx, app);
 
-function loadReceivablesService({
-	receivablesRepository,
-	barbersRepository = {},
-	paymentMethodsRepository = {},
-	clientsRepository = {},
-	appointmentsService = {},
-}) {
-	mockModule("../src/repositories/receivablesRepository", receivablesRepository);
-	mockModule("../src/repositories/barbersRepository", barbersRepository);
-	mockModule("../src/repositories/paymentMethodsRepository", paymentMethodsRepository);
-	mockModule("../src/repositories/clientsRepository", clientsRepository);
-	mockModule("../src/services/appointmentsService", appointmentsService);
-	delete require.cache[require.resolve("../src/services/receivablesService")];
-	return require("../src/services/receivablesService");
-}
+		// Pede explicitamente o barbeiro do outro: o servidor deve ignorar e devolver só os dele.
+		const res = await app.inject({ method: "GET", url: `/clients/fixed?barbeiro_id=${s.b2.barber.id}`, headers: s.b1.headers });
+		t.equal(res.statusCode, 200);
+		t.same(json(res).map((c) => c.id), [s.c1], "barbeiro vê só o cliente atribuído ao próprio perfil");
+	}),
+);
 
-t.test("barber only lists clients assigned to their own profile", async (t) => {
-	let capturedContext;
-	const service = loadClientsService({
-		clientsRepository: {
-			findFixedClients: async (context) => {
-				capturedContext = context;
-				return [];
+t.test("paid fixed-client cut creates one linked paid appointment", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const s = await setupClients(ctx, app);
+		const pix = await paymentMethodId(s.shop.id);
+
+		const res = await app.inject({
+			method: "POST",
+			url: `/clients/fixed/${s.c1}/cuts`,
+			headers: s.b1.headers,
+			payload: { date: "2026-06-15", time: "09:30", value: 45, status: "paid", payment_method_id: pix, payment_date: "2026-06-15" },
+		});
+		t.equal(res.statusCode, 201);
+
+		const appts = await sql(
+			`SELECT id, cliente_nome, cliente_id, barbeiro_id, data::text AS data, hora::text AS hora, total::float AS total,
+			        status_pagamento, forma_pagamento_id, data_pagamento::text AS data_pagamento, prazo_fiado_data, observacoes
+			 FROM agendamentos WHERE barbearia_id = $1`,
+			[s.shop.id],
+		);
+		t.equal(appts.length, 1, "exatamente um agendamento criado");
+		t.same(
+			{ ...appts[0], id: undefined },
+			{
+				id: undefined,
+				cliente_nome: "Cliente do Um",
+				cliente_id: s.c1,
+				barbeiro_id: s.b1.barber.id,
+				data: "2026-06-15",
+				hora: "09:30:00",
+				total: 45,
+				status_pagamento: "pago",
+				forma_pagamento_id: pix,
+				data_pagamento: "2026-06-15",
+				prazo_fiado_data: null,
+				observacoes: null,
 			},
-		},
-		barbersRepository: {},
-	});
+		);
+		const cuts = await sql("SELECT agendamento_id, pago FROM cliente_cortes WHERE cliente_id = $1", [s.c1]);
+		t.same(cuts, [{ agendamento_id: appts[0].id, pago: true }], "corte vinculado ao agendamento e marcado como pago");
+	}),
+);
 
-	await service.listFixedClients(barberUser, {
-		barbeiro_id: adminUser.barbeiro_id,
-	});
+t.test("receiving a fixed-client cut updates its linked appointment", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const s = await setupClients(ctx, app);
+		const pix = await paymentMethodId(s.shop.id);
 
-	t.same(capturedContext, {
-		barbeariaId: barberUser.barbearia_id,
-		barbeiroId: barberUser.barbeiro_id,
-	});
-});
+		const created = await app.inject({
+			method: "POST",
+			url: `/clients/fixed/${s.c1}/cuts`,
+			headers: s.b1.headers,
+			payload: { date: "2026-06-15", time: "09:30", value: 45, status: "normal" },
+		});
+		t.equal(created.statusCode, 201);
+		const [cut] = await sql("SELECT id, agendamento_id, pago FROM cliente_cortes WHERE cliente_id = $1", [s.c1]);
+		t.equal(cut.pago, false);
 
-t.test("paid fixed-client cut creates one linked paid appointment", async (t) => {
-	let appointmentPayload;
-	let cutPayload;
-	const client = {
-		id: "client-fixed-1",
-		name: "Cliente fixo",
-		barbeiro_id: barberUser.barbeiro_id,
-	};
-	const service = loadClientsService({
-		clientsRepository: {
-			findFixedClientById: async () => client,
-			createClientCut: async (_clientId, payload) => {
-				cutPayload = payload;
-			},
-		},
-		barbersRepository: {},
-		appointmentsService: {
-			createAppointment: async (payload) => {
-				appointmentPayload = payload;
-				return { id: "appointment-fixed-1" };
-			},
-		},
-	});
+		const res = await app.inject({
+			method: "PUT",
+			url: `/clients/fixed/${s.c1}/cuts/${cut.id}`,
+			headers: s.b1.headers,
+			payload: { status: "paid", payment_method_id: pix, payment_date: "2026-06-20" },
+		});
+		t.equal(res.statusCode, 200);
 
-	await service.createClientCut(
-		client.id,
-		{
-			date: "2026-06-15",
-			time: "09:30",
-			value: 45,
-			status: "paid",
-			payment_method_id: "pay-pix",
-			payment_date: "2026-06-15",
-		},
-		barberUser,
-	);
+		t.same(
+			await sql("SELECT status_pagamento, forma_pagamento_id, data_pagamento::text AS data_pagamento FROM agendamentos WHERE id = $1", [cut.agendamento_id]),
+			[{ status_pagamento: "pago", forma_pagamento_id: pix, data_pagamento: "2026-06-20" }],
+			"agendamento vinculado ficou pago com a forma e a data informadas",
+		);
+		t.same(
+			await sql("SELECT agendamento_id, pago FROM cliente_cortes WHERE id = $1", [cut.id]),
+			[{ agendamento_id: cut.agendamento_id, pago: true }],
+			"corte segue ligado ao mesmo agendamento e pago",
+		);
+		t.equal((await sql("SELECT count(*)::int AS n FROM agendamentos WHERE barbearia_id = $1", [s.shop.id]))[0].n, 1, "nenhum agendamento extra");
+	}),
+);
 
-	t.same(appointmentPayload, {
-		client_name: client.name,
-		cliente_id: client.id,
-		barbeiro_id: client.barbeiro_id,
-		day_key: "2026-06-15",
-		time_slot: "09:30",
-		value: 45,
-		status: "paid",
-		payment_method_id: "pay-pix",
-		payment_date: "2026-06-15",
-		prazo_date: null,
-		observacoes: null,
-	});
-	t.equal(cutPayload.agendamento_id, "appointment-fixed-1");
-	t.equal(cutPayload.paid, true);
-});
+t.test("admin can list all clients or filter one barber", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const s = await setupClients(ctx, app);
 
-t.test("receiving a fixed-client cut updates its linked appointment", async (t) => {
-	let appointmentUpdate;
-	let cutUpdate;
-	const client = {
-		id: "client-fixed-1",
-		name: "Cliente fixo",
-		barbeiro_id: barberUser.barbeiro_id,
-	};
-	const service = loadClientsService({
-		clientsRepository: {
-			findFixedClientById: async () => client,
-			findClientCutById: async () => ({
-				id: "cut-1",
-				agendamento_id: "appointment-fixed-1",
-				date: "2026-06-15",
-				value: 45,
-				paid: false,
-			}),
-			updateClientCut: async (_clientId, _cutId, payload) => {
-				cutUpdate = payload;
-			},
-		},
-		barbersRepository: {},
-		appointmentsService: {
-			updateAppointment: async (id, payload) => {
-				appointmentUpdate = { id, payload };
-			},
-		},
-	});
+		const all = await app.inject({ method: "GET", url: "/clients/fixed", headers: s.headers });
+		t.equal(all.statusCode, 200);
+		t.same(json(all).map((c) => c.id).sort(), [s.c1, s.c2].sort(), "admin vê todos os clientes da barbearia");
 
-	await service.updateClientCut(
-		client.id,
-		"cut-1",
-		{
-			status: "paid",
-			payment_method_id: "pay-pix",
-			payment_date: "2026-06-20",
-		},
-		barberUser,
-	);
+		const one = await app.inject({ method: "GET", url: `/clients/fixed?barbeiro_id=${s.b2.barber.id}`, headers: s.headers });
+		t.equal(one.statusCode, 200);
+		t.same(json(one).map((c) => c.id), [s.c2], "admin filtra um barbeiro");
+	}),
+);
 
-	t.same(appointmentUpdate, {
-		id: "appointment-fixed-1",
-		payload: {
-			status: "paid",
-			payment_method_id: "pay-pix",
-			payment_date: "2026-06-20",
-		},
-	});
-	t.equal(cutUpdate.agendamento_id, "appointment-fixed-1");
-	t.equal(cutUpdate.paid, true);
-});
+t.test("manual debt payment stores fee snapshot and becomes cash only once", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const a = await ownerWithShop(ctx, app, "Dono Dívida");
+		const card = await paymentMethodId(a.shop.id, "cartao_credito");
+		await sql("UPDATE formas_pagamento SET taxa_percentual = 2.5 WHERE id = $1", [card]);
+		const [debt] = await sql(
+			"INSERT INTO contas_receber (barbearia_id, nome_cliente, descricao, valor, data_divida) VALUES ($1, 'Devedor', 'Dívida manual', 100, '2026-06-10') RETURNING id",
+			[a.shop.id],
+		);
+		const state = async () =>
+			(
+				await sql(
+					`SELECT status, forma_pagamento_id, taxa_pagamento_percentual::float AS pct, taxa_pagamento_valor::float AS fee,
+					        valor_liquido::float AS net, data_pagamento::text AS data_pagamento
+					 FROM contas_receber WHERE id = $1`,
+					[debt.id],
+				)
+			)[0];
+		const receive = () =>
+			app.inject({
+				method: "POST",
+				url: `/receivables/${debt.id}/receive`,
+				headers: a.headers,
+				payload: { payment_method_id: card, payment_date: "2026-06-20" },
+			});
 
-t.test("admin can list all clients or filter one barber", async (t) => {
-	const contexts = [];
-	const service = loadClientsService({
-		clientsRepository: {
-			findFixedClients: async (context) => {
-				contexts.push(context);
-				return [];
-			},
-		},
-		barbersRepository: {},
-	});
+		const first = await receive();
+		t.equal(first.statusCode, 200);
+		const expected = { status: "pago", forma_pagamento_id: card, pct: 2.5, fee: 2.5, net: 97.5, data_pagamento: "2026-06-20" };
+		t.same(await state(), expected, "snapshot da taxa gravado no banco");
 
-	await service.listFixedClients(adminUser);
-	await service.listFixedClients(adminUser, {
-		barbeiro_id: barberUser.barbeiro_id,
-	});
+		// A taxa muda depois do recebimento: um segundo recebimento não pode refazer o cálculo.
+		await sql("UPDATE formas_pagamento SET taxa_percentual = 10 WHERE id = $1", [card]);
+		const second = await receive();
+		t.equal(second.statusCode, 200);
+		t.equal(json(first).status, "pago");
+		t.equal(json(second).status, "pago");
+		t.same(await state(), expected, "segundo recebimento não altera o snapshot");
+		t.equal(
+			(await sql("SELECT count(*)::int AS n FROM audit_logs WHERE tenant_id = $1 AND action = 'RECEIVABLE_RECEIVED'", [a.shop.id]))[0].n,
+			1,
+			"o recebimento entrou no caixa uma única vez",
+		);
+	}),
+);
 
-	t.same(contexts, [
-		{ barbeariaId: adminUser.barbearia_id, barbeiroId: null },
-		{
-			barbeariaId: adminUser.barbearia_id,
-			barbeiroId: barberUser.barbeiro_id,
-		},
-	]);
-});
+t.test("appointment debt is paid through the appointment and keeps one source of truth", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const a = await ownerWithShop(ctx, app, "Dono Fiado");
+		const pix = await paymentMethodId(a.shop.id);
 
-t.test("manual debt payment stores fee snapshot and becomes cash only once", async (t) => {
-	const openDebt = {
-		id: "debt-1",
-		status: "aberto",
-		agendamento_id: null,
-		value: 100,
-	};
-	const paidDebt = {
-		...openDebt,
-		status: "pago",
-		payment_date: "2026-06-20",
-	};
-	let currentDebt = openDebt;
-	let updatePayload;
-	let paymentLookupCount = 0;
-	const service = loadReceivablesService({
-		receivablesRepository: {
-			findById: async () => currentDebt,
-			update: async (_id, payload) => {
-				updatePayload = payload;
-				currentDebt = { ...paidDebt, ...payload };
-				return currentDebt;
-			},
-		},
-		paymentMethodsRepository: {
-			findById: async () => {
-				paymentLookupCount += 1;
-				return { id: "pay-card", code: "cartao_credito", active: true, fee_percent: 2.5 };
-			},
-		},
-	});
+		const created = await app.inject({
+			method: "POST",
+			url: "/agendamentos",
+			headers: a.headers,
+			payload: { client_name: "Cliente fiado", day_key: "2026-06-15", time_slot: "14:00", value: 75, status: "fiado" },
+		});
+		t.equal(created.statusCode, 201);
+		const appointmentId = json(created).id;
+		const [debt] = await sql("SELECT id, status, valor::float AS valor FROM contas_receber WHERE agendamento_id = $1", [appointmentId]);
+		t.same({ status: debt.status, valor: debt.valor }, { status: "aberto", valor: 75 }, "agendamento fiado gerou cobrança aberta");
 
-	const first = await service.receive(
-		"debt-1",
-		{ payment_method_id: "pay-card", payment_date: "2026-06-20" },
-		adminUser,
-	);
-	const second = await service.receive(
-		"debt-1",
-		{ payment_method_id: "pay-card", payment_date: "2026-06-20" },
-		adminUser,
-	);
+		// Cobrança de agendamento não pode ser editada direto (fonte única é o agendamento).
+		const edit = await app.inject({ method: "PUT", url: `/receivables/${debt.id}`, headers: a.headers, payload: { value: 80 } });
+		t.equal(edit.statusCode, 409);
+		t.equal(json(edit).code, "APPOINTMENT_RECEIVABLE");
+		t.equal((await sql("SELECT valor::float AS valor FROM contas_receber WHERE id = $1", [debt.id]))[0].valor, 75, "valor da cobrança intacto");
 
-	t.same(updatePayload, {
-		status: "pago",
-		payment_method_id: "pay-card",
-		payment_fee_percent: 2.5,
-		payment_fee_value: 2.5,
-		net_value: 97.5,
-		payment_date: "2026-06-20",
-	});
-	t.equal(first.status, "pago");
-	t.equal(second.status, "pago");
-	t.equal(paymentLookupCount, 1);
-});
-
-t.test("appointment debt is paid through the appointment and keeps one source of truth", async (t) => {
-	const debt = {
-		id: "debt-appointment",
-		status: "aberto",
-		agendamento_id: "appointment-1",
-		value: 75,
-	};
-	let appointmentUpdate;
-	let findCount = 0;
-	const service = loadReceivablesService({
-		receivablesRepository: {
-			findById: async () => {
-				findCount += 1;
-				return findCount === 1 ? debt : { ...debt, status: "pago" };
-			},
-		},
-		paymentMethodsRepository: {
-			findById: async () => ({
-				id: "pay-pix",
-				code: "pix",
-				active: true,
-				fee_percent: 0,
-			}),
-		},
-		appointmentsService: {
-			updateAppointment: async (id, payload, user) => {
-				appointmentUpdate = { id, payload, user };
-			},
-		},
-	});
-
-	const result = await service.receive(
-		debt.id,
-		{ payment_method_id: "pay-pix", payment_date: "2026-06-20" },
-		adminUser,
-	);
-
-	t.same(appointmentUpdate, {
-		id: "appointment-1",
-		payload: {
-			status: "paid",
-			payment_method_id: "pay-pix",
-			payment_date: "2026-06-20",
-		},
-		user: adminUser,
-	});
-	t.equal(result.status, "pago");
-
-	findCount = 0;
-	await t.rejects(
-		service.update(debt.id, { value: 80 }, adminUser),
-		{ status: 409, code: "APPOINTMENT_RECEIVABLE" },
-	);
-});
+		const res = await app.inject({
+			method: "POST",
+			url: `/receivables/${debt.id}/receive`,
+			headers: a.headers,
+			payload: { payment_method_id: pix, payment_date: "2026-06-20" },
+		});
+		t.equal(res.statusCode, 200);
+		t.equal(json(res).status, "pago");
+		t.same(
+			await sql("SELECT status_pagamento, forma_pagamento_id, data_pagamento::text AS data_pagamento FROM agendamentos WHERE id = $1", [appointmentId]),
+			[{ status_pagamento: "pago", forma_pagamento_id: pix, data_pagamento: "2026-06-20" }],
+			"o pagamento passou pelo agendamento",
+		);
+		t.same(
+			await sql("SELECT status, forma_pagamento_id, data_pagamento::text AS data_pagamento FROM contas_receber WHERE id = $1", [debt.id]),
+			[{ status: "pago", forma_pagamento_id: pix, data_pagamento: "2026-06-20" }],
+			"cobrança refletiu o agendamento pago",
+		);
+		t.equal((await sql("SELECT count(*)::int AS n FROM contas_receber WHERE barbearia_id = $1", [a.shop.id]))[0].n, 1, "continua uma única cobrança");
+	}),
+);
