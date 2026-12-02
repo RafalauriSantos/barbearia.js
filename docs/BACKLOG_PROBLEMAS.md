@@ -20,6 +20,11 @@ Prioridade: **Alta** (afeta usuários ou dados), **Média** (risco ou dívida qu
 | B1 | Alta | O login mostra "Erro de conexão" em algumas condições (cache antigo do navegador ou versão antiga do site). | Testar em janela anônima. Se persistir, capturar a requisição que falha. |
 | B2 | Média | A redefinição de senha não foi testada no navegador depois da troca para React Router v7. | Rodar o fluxo completo nas telas de login, rotas protegidas e redefinição. |
 | B3 | Baixa | O e-mail de envio usa um Gmail pessoal (`EMAIL_FROM`). | Verificar um domínio próprio no Brevo e trocar o remetente. |
+| B4 | Alta | **Corrigido (PR #51):** no Android, um toque na linha da agenda desfazia a expansão (eventos de mouse de compatibilidade alternavam o estado duas vezes). | Feito. Confirmar no site publicado com `e2e-prod/write/toque-android-linha.spec.js`. |
+| B5 | Alta | **Corrigido (PR #51):** com o armazenamento do navegador bloqueado, a página de login quebrava inteira. | Feito. Teste em `e2e-prod/read/armazenamento-bloqueado.spec.js`. |
+| B6 | Média | Ao trocar rápido de dia ou de barbeiro, uma resposta antiga pode sobrescrever a atual (corrida no `reload` da Agenda). | Descartar respostas de dia ou barbeiro antigos. Cobrir com teste de navegador. |
+| B7 | Média | Duas abas do sistema podem mostrar dados diferentes: o cache do `store` grava no `localStorage` mas não escuta o evento `storage`. | Ouvir o evento `storage` ou revalidar ao focar a aba. |
+| B8 | Média | A permissão de escolher barbeiro (`canChooseBarber`) está fixa em `false` na tela principal. | Confirmar a regra de negócio com o dono e ligar a permissão corretamente. |
 
 ## Testes
 
@@ -39,6 +44,11 @@ Prioridade: **Alta** (afeta usuários ou dados), **Média** (risco ou dívida qu
 | C2 | Média | Tipos adicionados como `any` para zerar o typecheck do backend. Eles escondem erros de verdade. | Substituir os `any` por tipos reais, arquivo por arquivo. |
 | C3 | Baixa | Endereço do Worker escrito em vários arquivos (`.env.production`, `index.html`, `vite.config.ts`). | Centralizar em uma variável só. |
 | C4 | Baixa | `npm ci` avisa que scripts de instalação do `workerd` não foram aprovados. | Revisar com `npm approve-scripts` e aprovar só o necessário. |
+| C5 | Alta | Tela principal `AppPage.tsx` com 1216 linhas, 25 `useState` e 11 `useRef`, misturando tela, regra de negócio e acesso aos dados. | Refatoração em 8 PRs, spec em `.dev-team/spec-refatoracao-apppage.md`. Passo 0 (testes de navegador da Agenda) em andamento. |
+| C6 | Média | `lib/store.ts` (1228 linhas) concentra o cache global do app num arquivo só. | Spec própria depois da refatoração da tela principal. |
+| C7 | Média | `SettingsPage.tsx` (1142 linhas) e `ClientsPage.tsx` (1044 linhas) também concentram muita responsabilidade. | Mesma abordagem da tela principal, tela por tela. |
+| C8 | Baixa | `components/AppointmentRow.tsx` não é importado em lugar nenhum (código morto). | Apagar em PR separado, com aprovação. |
+| C9 | Baixa | `getAppointmentSummary` está duplicada em `AppPage.tsx` e `AppointmentsList.tsx`, e o cálculo de taxa aparece duas vezes na tela principal. | Um único lugar para cada cálculo, dentro da refatoração. |
 
 ## Dependências
 
