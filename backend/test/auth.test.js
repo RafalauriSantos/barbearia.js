@@ -1,436 +1,233 @@
 const t = require("tap");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-process.env.SUPABASE_URL = process.env.SUPABASE_URL || "http://localhost";
-process.env.SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || "anon";
 const crypto = require("crypto");
+const { loadTestEnv, assertLocalOnly } = require("./support/local-guard");
+
+loadTestEnv();
+assertLocalOnly();
+
+const fx = require("./support/fixtures");
+const { sql, ownerWithShop, withFixtures } = require("./support/real-helpers");
+
+t.setTimeout(120000);
+
+// Mesmo segredo e mesmo cálculo que o produto usa para guardar o hash dos códigos.
 const jwtSecret = process.env.JWT_SECRET || "development-only-secret-change-before-production";
-const correctHash = crypto.pbkdf2Sync("123456", jwtSecret, 10000, 32, "sha256").toString("hex");
+const hashCode = (code) => crypto.pbkdf2Sync(String(code), jwtSecret, 10000, 32, "sha256").toString("hex");
+const TURNSTILE = "dummy-turnstile-token";
 
-t.test("POST /auth/register creates a user", async (t) => {
-	const repoPath = require.resolve("../src/repositories/authRepository");
-	let createdWorkspace = false;
-	const mock = {
-		findByEmail: async (email) => null,
-		create: async ({ email, password_hash, create_workspace }) => {
-			createdWorkspace = create_workspace;
-			return {
-				id: "u1",
-				email,
-				password_hash,
-			};
-		},
-	};
-	require.cache[repoPath] = { exports: mock };
-	require.cache[
-		require.resolve("../src/repositories/emailVerificationRepository")
-	] = {
-		exports: {
-			invalidateForUser: async () => true,
-			create: async () => ({ id: "vc1" }),
-		},
-	};
-	require.cache[require.resolve("../src/services/emailService")] = {
-		exports: { sendVerificationCodeEmail: async () => true },
-	};
+const post = (app, url, payload) => app.inject({ method: "POST", url, payload });
+const userRow = async (id) => (await sql("SELECT senha_hash, token_version, email_verificado_em FROM usuarios WHERE id = $1", [id]))[0];
 
-	// Clear related module cache so they pick up the mocked repository
-	delete require.cache[require.resolve("../src/services/authService")];
-	delete require.cache[require.resolve("../src/controllers/authController")];
-	delete require.cache[require.resolve("../src/index")];
-
-	const { buildApp } = require("../src/app");
-	const app = await buildApp();
-
+// Cadastro real pela rota. O IP é único por chamada para o limite de cadastros por IP não acumular entre rodadas;
+// o registro do cadastro (registration_logs) e o usuário criado são removidos pelo teste/cleanup.
+async function registerViaRoute(ctx, app, label) {
+	const email = `fx-${ctx.runId}-${label}@fixtures.invalid`;
+	const ip = `10.${parseInt(ctx.runId.slice(0, 2), 16)}.${parseInt(ctx.runId.slice(2, 4), 16)}.${parseInt(ctx.runId.slice(4, 6), 16) || 1}`;
 	const res = await app.inject({
 		method: "POST",
 		url: "/auth/register",
-		payload: { email: "x@y.com", password: "supersecret", turnstileToken: "dummy-turnstile-token" },
+		remoteAddress: ip,
+		payload: { email, password: "supersecret", turnstileToken: TURNSTILE },
 	});
-	t.equal(res.statusCode, 201);
-	const body = JSON.parse(res.payload);
-	t.ok(body.user);
-	t.equal(body.user.email, "x@y.com");
-	t.equal(body.email_verification_required, true);
-	t.equal(body.verification_method, "code");
-	t.match(body.verificationCode, /^\d{6}$/);
-	t.notOk(body.verificationUrl);
-	t.equal(createdWorkspace, true);
+	try {
+		const body = JSON.parse(res.payload);
+		if (body.user?.id) ctx.users.push(body.user.id);
+		return { res, body, email };
+	} finally {
+		await sql("DELETE FROM registration_logs WHERE ip_address = $1", [ip]);
+	}
+}
 
-	await app.close();
-});
+t.test("POST /auth/register creates a user", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const { res, body, email } = await registerViaRoute(ctx, app, "reg");
 
-t.test("GET /auth/me returns current user from token", async (t) => {
-	const repoPath = require.resolve("../src/repositories/authRepository");
-	const mock = {
-		findById: async (id) => ({
-			id,
-			nome: "Renan",
-			email: "renan@kashflow.com",
-			role: "admin",
-			barbearia_id: "barbearia-1",
-			barbeiro_id: null,
-			password_hash: "hidden",
-		}),
-	};
-	require.cache[repoPath] = { exports: mock };
+		t.equal(res.statusCode, 201);
+		t.ok(body.user);
+		t.equal(body.user.email, email);
+		t.equal(body.email_verification_required, true);
+		t.equal(body.verification_method, "code");
+		t.match(body.verificationCode, /^\d{6}$/);
+		t.notOk(body.verificationUrl);
 
-	delete require.cache[require.resolve("../src/services/authService")];
-	delete require.cache[require.resolve("../src/controllers/authController")];
-	delete require.cache[require.resolve("../src/routes/auth")];
-	delete require.cache[require.resolve("../src/index")];
+		// create_workspace: o produto criou barbearia e barbeiro dono para o usuário novo.
+		const shops = await sql("SELECT id FROM barbearias WHERE usuario_dono_id = $1", [body.user.id]);
+		t.equal(shops.length, 1, "workspace criado");
+		const barbers = await sql("SELECT cargo FROM barbeiros WHERE usuario_id = $1 AND barbearia_id = $2", [body.user.id, shops[0].id]);
+		t.equal(barbers.length, 1);
+		t.equal(barbers[0].cargo, "dono");
+		// O código devolvido é o que ficou guardado (só o hash) para o usuário.
+		const codes = await sql("SELECT code_hash FROM email_verification_codes WHERE user_id = $1 AND usado_em IS NULL", [body.user.id]);
+		t.same(codes.map((c) => c.code_hash), [hashCode(body.verificationCode)]);
+		t.equal((await userRow(body.user.id)).email_verificado_em, null, "continua não verificado");
+	}),
+);
 
-	const { env } = require("../src/config/env");
-	const { buildApp } = require("../src/app");
-	const app = await buildApp();
-	const token = jwt.sign({ userId: "u3" }, env.JWT_SECRET);
+t.test("GET /auth/me returns current user from token", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const { owner, shop, headers } = await ownerWithShop(ctx, app, "Renan");
 
-	const res = await app.inject({
-		method: "GET",
-		url: "/auth/me",
-		headers: { authorization: `Bearer ${token}` },
-	});
+		const res = await app.inject({ method: "GET", url: "/auth/me", headers });
 
-	t.equal(res.statusCode, 200);
-	const body = JSON.parse(res.payload);
-	t.equal(body.id, "u3");
-	t.equal(body.nome, "Renan");
-	t.equal(body.email, "renan@kashflow.com");
-	t.equal(body.role, "admin");
-	t.equal(body.barbearia_id, "barbearia-1");
-	t.equal(body.barbeiro_id, null);
-	t.notOk(body.password_hash);
+		t.equal(res.statusCode, 200);
+		const body = JSON.parse(res.payload);
+		t.equal(body.id, owner.id);
+		t.equal(body.nome, "Renan");
+		t.equal(body.email, owner.email);
+		t.equal(body.role, "admin");
+		t.equal(body.barbearia_id, shop.id);
+		// Dono real: o produto vincula (cria) o barbeiro "dono" na primeira leitura, então barbeiro_id é o dele, não null.
+		const ownerBarber = await sql("SELECT id FROM barbeiros WHERE usuario_id = $1 AND barbearia_id = $2", [owner.id, shop.id]);
+		t.equal(ownerBarber.length, 1);
+		t.equal(body.barbeiro_id, ownerBarber[0].id);
+		t.notOk(body.password_hash);
+		t.notOk(body.senha_hash);
 
-	await app.close();
-});
+		// Usuário sem barbearia nem barbeiro: os campos vêm nulos (o null original).
+		const loner = await fx.createUser(ctx, { nome: "Sem Barbearia" });
+		const lonerMe = JSON.parse((await app.inject({ method: "GET", url: "/auth/me", headers: await fx.loginAs(app, loner) })).payload);
+		t.equal(lonerMe.role, "admin");
+		t.equal(lonerMe.barbearia_id, null);
+		t.equal(lonerMe.barbeiro_id, null);
+	}),
+);
 
-t.test("POST /auth/login returns tokens for valid credentials", async (t) => {
-	const password = "mypassword";
-	const hash = await bcrypt.hash(password, 10);
+t.test("POST /auth/login returns tokens for valid credentials", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const user = await fx.createUser(ctx);
 
-	const repoPath = require.resolve("../src/repositories/authRepository");
-	const mock = {
-		findByEmail: async (email) => ({
-			id: "u2",
-			email,
-			password_hash: hash,
-			email_verificado_em: new Date().toISOString(),
-		}),
-	};
-	require.cache[repoPath] = { exports: mock };
+		const res = await post(app, "/auth/login", { email: user.email, password: user.password, turnstileToken: TURNSTILE });
 
-	// Clear related module cache so they pick up the mocked repository
-	delete require.cache[require.resolve("../src/services/authService")];
-	delete require.cache[require.resolve("../src/controllers/authController")];
-	delete require.cache[require.resolve("../src/index")];
+		t.equal(res.statusCode, 200);
+		const body = JSON.parse(res.payload);
+		t.ok(body.accessToken);
+		t.ok(body.refreshToken);
+	}),
+);
 
-	const { buildApp } = require("../src/app");
-	const app = await buildApp();
+t.test("POST /auth/login rejects unverified users", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const user = await fx.createUser(ctx, { verified: false });
 
-	const res = await app.inject({
-		method: "POST",
-		url: "/auth/login",
-		payload: { email: "a@b.com", password },
-	});
-	t.equal(res.statusCode, 200);
-	const body = JSON.parse(res.payload);
-	t.ok(body.accessToken);
-	t.ok(body.refreshToken);
+		const res = await post(app, "/auth/login", { email: user.email, password: user.password, turnstileToken: TURNSTILE });
 
-	await app.close();
-});
+		t.equal(res.statusCode, 403);
+		t.equal(JSON.parse(res.payload).code, "EMAIL_NOT_VERIFIED");
+	}),
+);
 
-t.test("POST /auth/login rejects unverified users", async (t) => {
-	const password = "mypassword";
-	const hash = await bcrypt.hash(password, 10);
+t.test("POST /auth/verify-code marks user as verified", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		// Código real: vem do cadastro pela rota, não de um valor fixo.
+		const { body: registered, email } = await registerViaRoute(ctx, app, "vc");
+		const code = registered.verificationCode;
 
-	const repoPath = require.resolve("../src/repositories/authRepository");
-	const mock = {
-		findByEmail: async (email) => ({
-			id: "u4",
-			email,
-			password_hash: hash,
-			email_verificado_em: null,
-		}),
-	};
-	require.cache[repoPath] = { exports: mock };
+		const res = await post(app, "/auth/verify-code", { email, code });
 
-	delete require.cache[require.resolve("../src/services/authService")];
-	delete require.cache[require.resolve("../src/controllers/authController")];
-	delete require.cache[require.resolve("../src/routes/auth")];
-	delete require.cache[require.resolve("../src/index")];
+		t.equal(res.statusCode, 200);
+		const body = JSON.parse(res.payload);
+		t.equal(body.ok, true);
+		t.equal(body.user.id, registered.user.id);
+		t.ok(body.accessToken);
+		t.ok(body.refreshToken);
+		t.notOk(body.user.password_hash);
+		t.notOk(body.user.senha_hash);
+		t.ok((await userRow(registered.user.id)).email_verificado_em, "verificado no banco");
+		const used = await sql("SELECT usado_em FROM email_verification_codes WHERE user_id = $1", [registered.user.id]);
+		t.ok(used.every((c) => c.usado_em), "código consumido");
 
-	const { buildApp } = require("../src/app");
-	const app = await buildApp();
+		const reused = await post(app, "/auth/verify-code", { email, code });
+		t.equal(JSON.parse(reused.payload).alreadyVerified, true, "segunda chamada não emite novos tokens");
+	}),
+);
 
-	const res = await app.inject({
-		method: "POST",
-		url: "/auth/login",
-		payload: { email: "unverified@kashflow.com", password },
-	});
-	t.equal(res.statusCode, 403);
-	const body = JSON.parse(res.payload);
-	t.equal(body.code, "EMAIL_NOT_VERIFIED");
+t.test("POST /auth/verify-code rejects a wrong code and does not verify", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const { body: registered, email } = await registerViaRoute(ctx, app, "vcbad");
+		const wrong = registered.verificationCode === "000000" ? "000001" : "000000";
 
-	await app.close();
-});
+		const res = await post(app, "/auth/verify-code", { email, code: wrong });
 
-t.test("POST /auth/verify-code marks user as verified", async (t) => {
-	const repoPath = require.resolve("../src/repositories/authRepository");
-	const verificationRepoPath = require.resolve(
-		"../src/repositories/emailVerificationRepository",
-	);
-	require.cache[repoPath] = {
-		exports: {
-			findByEmail: async (email) => ({
-				id: "u6",
-				nome: "Renan",
-				email,
-				email_verificado_em: null,
-			}),
-			markEmailVerified: async (id) => ({
-				id,
-				nome: "Renan",
-				email: "renan@kashflow.com",
-				role: "admin",
-				barbearia_id: "barbearia-1",
-				barbeiro_id: null,
-				email_verificado_em: new Date().toISOString(),
-			}),
-		},
-	};
-	require.cache[verificationRepoPath] = {
-		exports: {
-			findActiveForUser: async () => ({ id: "code-1", code_hash: correctHash, attempts_count: 0 }),
-			markUsed: async () => true,
-		},
-	};
+		t.equal(res.statusCode, 400);
+		t.equal(JSON.parse(res.payload).code, "INVALID_VERIFICATION_CODE");
+		t.equal((await userRow(registered.user.id)).email_verificado_em, null);
+	}),
+);
 
-	delete require.cache[require.resolve("../src/services/authService")];
-	delete require.cache[require.resolve("../src/controllers/authController")];
-	delete require.cache[require.resolve("../src/routes/auth")];
-	delete require.cache[require.resolve("../src/index")];
+t.test("POST /auth/verify-code does not issue tokens for already verified email", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const user = await fx.createUser(ctx, { nome: "Renan" });
 
-	const { buildApp } = require("../src/app");
-	const app = await buildApp();
+		const res = await post(app, "/auth/verify-code", { email: user.email, code: "123456" });
 
-	const res = await app.inject({
-		method: "POST",
-		url: "/auth/verify-code",
-		payload: { email: "renan@kashflow.com", code: "123456" },
-	});
-	t.equal(res.statusCode, 200);
-	const body = JSON.parse(res.payload);
-	t.equal(body.ok, true);
-	t.equal(body.user.id, "u6");
-	t.ok(body.accessToken);
-	t.ok(body.refreshToken);
-	t.notOk(body.user.password_hash);
+		t.equal(res.statusCode, 200);
+		const body = JSON.parse(res.payload);
+		t.equal(body.ok, true);
+		t.equal(body.alreadyVerified, true);
+		t.notOk(body.accessToken);
+		t.notOk(body.refreshToken);
+		t.equal(body.user.id, user.id);
+	}),
+);
 
-	await app.close();
-});
+t.test("POST /auth/forgot-password sends reset code without exposing users", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const user = await fx.createUser(ctx);
 
-t.test("POST /auth/verify-code does not issue tokens for already verified email", async (t) => {
-	const repoPath = require.resolve("../src/repositories/authRepository");
-	const verificationRepoPath = require.resolve(
-		"../src/repositories/emailVerificationRepository",
-	);
-	require.cache[repoPath] = {
-		exports: {
-			findByEmail: async (email) => ({
-				id: "u6",
-				nome: "Renan",
-				email,
-				role: "admin",
-				barbearia_id: "barbearia-1",
-				barbeiro_id: null,
-				email_verificado_em: new Date().toISOString(),
-			}),
-		},
-	};
-	require.cache[verificationRepoPath] = {
-		exports: {
-			findActiveForUser: async () => null,
-			markUsed: async () => true,
-		},
-	};
+		const res = await post(app, "/auth/forgot-password", { email: user.email, turnstileToken: TURNSTILE });
 
-	delete require.cache[require.resolve("../src/services/authService")];
-	delete require.cache[require.resolve("../src/controllers/authController")];
-	delete require.cache[require.resolve("../src/routes/auth")];
-	delete require.cache[require.resolve("../src/index")];
+		t.equal(res.statusCode, 200);
+		const body = JSON.parse(res.payload);
+		t.equal(body.ok, true);
+		t.match(body.resetCode, /^\d{6}$/);
+		// O envio em si só é provado pelo capturador SMTP (fase própria); aqui o efeito local: o código devolvido é o guardado.
+		const stored = await sql("SELECT code_hash FROM password_reset_codes WHERE user_id = $1 AND usado_em IS NULL", [user.id]);
+		t.same(stored.map((c) => c.code_hash), [hashCode(body.resetCode)]);
 
-	const { buildApp } = require("../src/app");
-	const app = await buildApp();
+		const unknown = await post(app, "/auth/forgot-password", { email: `fx-${ctx.runId}-ninguem@fixtures.invalid`, turnstileToken: TURNSTILE });
+		t.equal(unknown.statusCode, 200);
+		t.same(JSON.parse(unknown.payload), { ok: true }, "e-mail inexistente responde igual, sem código");
+	}),
+);
 
-	const res = await app.inject({
-		method: "POST",
-		url: "/auth/verify-code",
-		payload: { email: "renan@kashflow.com", code: "123456" },
-	});
-	t.equal(res.statusCode, 200);
-	const body = JSON.parse(res.payload);
-	t.equal(body.ok, true);
-	t.equal(body.alreadyVerified, true);
-	t.notOk(body.accessToken);
-	t.notOk(body.refreshToken);
-	t.equal(body.user.id, "u6");
+t.test("POST /auth/reset-password updates password with valid code", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const user = await fx.createUser(ctx);
+		const before = await userRow(user.id);
+		const { resetCode } = JSON.parse((await post(app, "/auth/forgot-password", { email: user.email, turnstileToken: TURNSTILE })).payload);
 
-	await app.close();
-});
+		const res = await post(app, "/auth/reset-password", { email: user.email, code: resetCode, password: "NewPassword123" });
 
-t.test("POST /auth/forgot-password sends reset code without exposing users", async (t) => {
-	let sentCode = null;
-	const repoPath = require.resolve("../src/repositories/authRepository");
-	const passwordResetRepoPath = require.resolve(
-		"../src/repositories/passwordResetRepository",
-	);
-	require.cache[repoPath] = {
-		exports: {
-			findByEmail: async (email) => ({
-				id: "u7",
-				email,
-				email_verificado_em: new Date().toISOString(),
-			}),
-		},
-	};
-	require.cache[passwordResetRepoPath] = {
-		exports: {
-			invalidateForUser: async () => true,
-			create: async () => ({ id: "reset-1" }),
-		},
-	};
-	require.cache[require.resolve("../src/services/emailService")] = {
-		exports: {
-			sendPasswordResetCodeEmail: async ({ code }) => {
-				sentCode = code;
-				return true;
-			},
-		},
-	};
+		t.equal(res.statusCode, 200);
+		t.equal(JSON.parse(res.payload).ok, true);
+		const after = await userRow(user.id);
+		t.ok(await bcrypt.compare("NewPassword123", after.senha_hash), "senha nova gravada");
+		t.equal(Number(after.token_version), Number(before.token_version) + 1, "token_version incrementado");
+		t.same(after.email_verificado_em, before.email_verificado_em, "verificação de e-mail não mexida");
+		const login = await post(app, "/auth/login", { email: user.email, password: "NewPassword123", turnstileToken: TURNSTILE });
+		t.equal(login.statusCode, 200, "login com a senha nova");
 
-	delete require.cache[require.resolve("../src/services/authService")];
-	delete require.cache[require.resolve("../src/controllers/authController")];
-	delete require.cache[require.resolve("../src/routes/auth")];
-	delete require.cache[require.resolve("../src/index")];
+		const again = await post(app, "/auth/reset-password", { email: user.email, code: resetCode, password: "Another123456" });
+		t.equal(again.statusCode, 400, "código só vale uma vez");
+	}),
+);
 
-	const { buildApp } = require("../src/app");
-	const app = await buildApp();
+t.test("POST /auth/verify-email marks user as verified", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const user = await fx.createUser(ctx, { verified: false });
+		// Nenhuma rota atual emite esse token (o cadastro usa código); o link é montado com o segredo real do produto.
+		const token = jwt.sign({ type: "email-verification", userId: user.id, email: user.email }, jwtSecret);
 
-	const res = await app.inject({
-		method: "POST",
-		url: "/auth/forgot-password",
-		payload: { email: "renan@kashflow.com", turnstileToken: "dummy-turnstile-token" },
-	});
-	t.equal(res.statusCode, 200);
-	const body = JSON.parse(res.payload);
-	t.equal(body.ok, true);
-	t.match(body.resetCode, /^\d{6}$/);
-	t.equal(sentCode, body.resetCode);
+		const res = await post(app, "/auth/verify-email", { token });
 
-	await app.close();
-});
-
-t.test("POST /auth/reset-password updates password with valid code", async (t) => {
-	let updated = null;
-	const repoPath = require.resolve("../src/repositories/authRepository");
-	const passwordResetRepoPath = require.resolve(
-		"../src/repositories/passwordResetRepository",
-	);
-	require.cache[repoPath] = {
-		exports: {
-			findByEmail: async (email) => ({
-				id: "u8",
-				email,
-				email_verificado_em: new Date().toISOString(),
-			}),
-			updatePassword: async (id, password_hash, options) => {
-				updated = { id, password_hash, options };
-				return { id };
-			},
-		},
-	};
-	require.cache[passwordResetRepoPath] = {
-		exports: {
-			findActiveForUser: async () => ({ id: "reset-2", code_hash: correctHash, attempts_count: 0 }),
-			markUsed: async () => true,
-		},
-	};
-
-	delete require.cache[require.resolve("../src/services/authService")];
-	delete require.cache[require.resolve("../src/controllers/authController")];
-	delete require.cache[require.resolve("../src/routes/auth")];
-	delete require.cache[require.resolve("../src/index")];
-
-	const { buildApp } = require("../src/app");
-	const app = await buildApp();
-
-	const res = await app.inject({
-		method: "POST",
-		url: "/auth/reset-password",
-		payload: {
-			email: "renan@kashflow.com",
-			code: "123456",
-			password: "NewPassword123",
-		},
-	});
-	t.equal(res.statusCode, 200);
-	const body = JSON.parse(res.payload);
-	t.equal(body.ok, true);
-	t.equal(updated.id, "u8");
-	t.same(updated.options, { markEmailVerified: false, tokenVersion: 2 });
-	t.ok(await bcrypt.compare("NewPassword123", updated.password_hash));
-
-	await app.close();
-});
-
-t.test("POST /auth/verify-email marks user as verified", async (t) => {
-	const repoPath = require.resolve("../src/repositories/authRepository");
-	const mock = {
-		findById: async (id) => ({
-			id,
-			nome: "Renan",
-			email: "renan@kashflow.com",
-		}),
-		markEmailVerified: async (id) => ({
-			id,
-			nome: "Renan",
-			email: "renan@kashflow.com",
-			role: "admin",
-			barbearia_id: "barbearia-1",
-			barbeiro_id: null,
-			email_verificado_em: new Date().toISOString(),
-		}),
-	};
-	require.cache[repoPath] = { exports: mock };
-
-	delete require.cache[require.resolve("../src/services/authService")];
-	delete require.cache[require.resolve("../src/controllers/authController")];
-	delete require.cache[require.resolve("../src/routes/auth")];
-	delete require.cache[require.resolve("../src/index")];
-
-	const { buildApp } = require("../src/app");
-	const { env } = require("../src/config/env");
-	const app = await buildApp();
-	const token = jwt.sign(
-		{
-			type: "email-verification",
-			userId: "u5",
-			email: "renan@kashflow.com",
-		},
-		env.JWT_SECRET,
-	);
-
-	const res = await app.inject({
-		method: "POST",
-		url: "/auth/verify-email",
-		payload: { token },
-	});
-	t.equal(res.statusCode, 200);
-	const body = JSON.parse(res.payload);
-	t.equal(body.ok, true);
-	t.equal(body.user.id, "u5");
-	t.notOk(body.user.password_hash);
-
-	await app.close();
-});
+		t.equal(res.statusCode, 200);
+		const body = JSON.parse(res.payload);
+		t.equal(body.ok, true);
+		t.equal(body.user.id, user.id);
+		t.notOk(body.user.password_hash);
+		t.notOk(body.user.senha_hash);
+		t.ok((await userRow(user.id)).email_verificado_em, "verificado no banco");
+	}),
+);
