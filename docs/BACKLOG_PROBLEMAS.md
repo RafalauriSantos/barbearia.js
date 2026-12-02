@@ -44,7 +44,7 @@ Prioridade: **Alta** (afeta usuários ou dados), **Média** (risco ou dívida qu
 | C2 | Média | Tipos adicionados como `any` para zerar o typecheck do backend. Eles escondem erros de verdade. | Substituir os `any` por tipos reais, arquivo por arquivo. |
 | C3 | Baixa | Endereço do Worker escrito em vários arquivos (`.env.production`, `index.html`, `vite.config.ts`). | Centralizar em uma variável só. |
 | C4 | Baixa | `npm ci` avisa que scripts de instalação do `workerd` não foram aprovados. | Revisar com `npm approve-scripts` e aprovar só o necessário. |
-| C5 | Alta | Tela principal `AppPage.tsx` com 1216 linhas, 25 `useState` e 11 `useRef`, misturando tela, regra de negócio e acesso aos dados. | Refatoração em 8 PRs, spec em `.dev-team/spec-refatoracao-apppage.md`. Passo 0 (testes de navegador da Agenda) em andamento. |
+| C5 | Alta | **Concluído.** A tela principal `AppPage.tsx` tinha 1216 linhas, 25 `useState` e 11 `useRef`. Agora tem 233 linhas, 2 `useState` e nenhum `useRef`. A lógica foi para hooks em `frontend/src/hooks/agenda/` e componentes em `frontend/src/components/agenda/`. | Feito em 8 PRs (#54, #56 a #61 e o passo 0 em #53). Spec em `.dev-team/spec-refatoracao-apppage.md`. |
 | C6 | Média | `lib/store.ts` (1228 linhas) concentra o cache global do app num arquivo só. | Spec própria depois da refatoração da tela principal. |
 | C7 | Média | `SettingsPage.tsx` (1142 linhas) e `ClientsPage.tsx` (1044 linhas) também concentram muita responsabilidade. | Mesma abordagem da tela principal, tela por tela. |
 | C8 | Baixa | `components/AppointmentRow.tsx` não é importado em lugar nenhum (código morto). | Apagar em PR separado, com aprovação. |
