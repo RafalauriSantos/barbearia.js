@@ -1,215 +1,135 @@
 const t = require("tap");
-const jwt = require("jsonwebtoken");
-process.env.SUPABASE_URL = process.env.SUPABASE_URL || "http://localhost";
-process.env.SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || "anon";
+const { loadTestEnv, assertLocalOnly } = require("./support/local-guard");
 
-// Mesmo segredo que a aplicação lê do ambiente; um valor fixo divergia do JWT_SECRET configurado.
-const jwtSecret = process.env.JWT_SECRET || "development-only-secret-change-before-production";
+loadTestEnv();
+assertLocalOnly();
+
+const crypto = require("crypto");
+const fx = require("./support/fixtures");
+const { sql, ownerWithShop, barberWithLogin, paymentMethodId, withFixtures } = require("./support/real-helpers");
+const AuthService = require("../src/services/authService");
+
+t.setTimeout(120000);
 
 t.test("Security Improvements Suite", async (t) => {
-	t.test("Role middleware blocks non-admins", async (t) => {
-		const repoPath = require.resolve("../src/repositories/authRepository");
-		require.cache[repoPath] = {
-			exports: {
-				findById: async () => ({
-					id: "barber-1",
-					role: "barber",
-					barbearia_id: "shop-1",
-					token_version: 1,
-				}),
-			},
-		};
-
-		delete require.cache[require.resolve("../src/services/authService")];
-		delete require.cache[require.resolve("../src/middleware/auth")];
-		delete require.cache[require.resolve("../src/routes/services")];
-		delete require.cache[require.resolve("../src/routes/products")];
-		delete require.cache[require.resolve("../src/routes/expenses")];
-		delete require.cache[require.resolve("../src/routes/receivables")];
-
-		const { buildApp } = require("../src/app");
-		const app = await buildApp();
-
-		const token = jwt.sign({ userId: "barber-1", tokenVersion: 1 }, jwtSecret);
-
-		const routesToTest = [
-			{ method: "POST", url: "/services" },
-			{ method: "PUT", url: "/services/1" },
-			{ method: "DELETE", url: "/services/1" },
-			{ method: "POST", url: "/products" },
-			{ method: "PUT", url: "/products/1" },
-			{ method: "DELETE", url: "/products/1" },
-			{ method: "POST", url: "/expenses" },
-			{ method: "PUT", url: "/expenses/1" },
-			{ method: "DELETE", url: "/expenses/1" },
-			{ method: "POST", url: "/receivables" },
-			{ method: "PUT", url: "/receivables/1" },
-			{ method: "POST", url: "/receivables/1/receive" },
-			{ method: "DELETE", url: "/receivables/1" },
-		];
-
-		for (const route of routesToTest) {
-			const res = await app.inject({
-				method: route.method,
-				url: route.url,
-				headers: { Authorization: `Bearer ${token}` },
-				payload: route.method !== "DELETE" ? { name: "Test", price: 50 } : undefined,
-			});
-			t.equal(res.statusCode, 403, `Expected 403 for ${route.method} ${route.url}`);
-			const body = JSON.parse(res.payload);
-			t.equal(body.error, "Forbidden: insufficient permissions");
-		}
-		await app.close();
-	});
-
-	t.test("Token version verification blocks invalid sessions", async (t) => {
-		const repoPath = require.resolve("../src/repositories/authRepository");
-		require.cache[repoPath] = {
-			exports: {
-				findById: async () => ({
-					id: "user-1",
-					role: "admin",
-					token_version: 2, // User version is 2
-				}),
-			},
-		};
-
-		delete require.cache[require.resolve("../src/services/authService")];
-		delete require.cache[require.resolve("../src/middleware/auth")];
-		delete require.cache[require.resolve("../src/routes/services")];
-
-		const { buildApp } = require("../src/app");
-		const app = await buildApp();
-
-		// Token has version 1
-		const token = jwt.sign({ userId: "user-1", tokenVersion: 1 }, jwtSecret);
-
-		const res = await app.inject({
-			method: "GET",
-			url: "/services",
-			headers: { Authorization: `Bearer ${token}` },
-		});
-
-		t.equal(res.statusCode, 401);
-		await app.close();
-	});
-
-	t.test("OTP code limit blocks code after 5 failed attempts", async (t) => {
-		let attempts = 0;
-		const verificationRepoPath = require.resolve("../src/repositories/emailVerificationRepository");
-		const authRepoPath = require.resolve("../src/repositories/authRepository");
-
-		require.cache[authRepoPath] = {
-			exports: {
-				findByEmail: async () => ({ id: "u1", email_verificado_em: null }),
-			},
-		};
-
-		require.cache[verificationRepoPath] = {
-			exports: {
-				findActiveForUser: async () => {
-					return { id: "code-1", code_hash: "different-hash", attempts_count: attempts };
-				},
-				incrementAttempts: async () => {
-					attempts += 1;
-					return attempts;
-				},
-				markUsed: async () => {},
-			},
-		};
-
-		delete require.cache[require.resolve("../src/services/authService")];
-		const authService = require("../src/services/authService");
-
-		// Attempt 1 to 5
-		for (let i = 0; i < 4; i++) {
-			await t.rejects(
-				authService.verifyEmailCode({ email: "test@example.com", code: "000000" }),
-				{ code: "INVALID_VERIFICATION_CODE" }
+	t.test("Role middleware blocks non-admins", (t) =>
+		withFixtures(t, async (ctx, app) => {
+			const a = await ownerWithShop(ctx, app, "Dono Seguranca");
+			const b = await barberWithLogin(ctx, app, a.shop, "Barbeiro Seguranca");
+			const shopId = a.shop.id;
+			const [service] = await sql("INSERT INTO servicos (barbearia_id, nome, preco) VALUES ($1, 'Corte', 50) RETURNING id", [shopId]);
+			const [product] = await sql("INSERT INTO produtos (barbearia_id, nome, preco) VALUES ($1, 'Pomada', 30) RETURNING id", [shopId]);
+			const [expense] = await sql("INSERT INTO despesas (barbearia_id, descricao, valor, data) VALUES ($1, 'Energia', 150, '2026-06-15') RETURNING id", [shopId]);
+			const [receivable] = await sql(
+				"INSERT INTO contas_receber (barbearia_id, nome_cliente, descricao, valor, data_divida) VALUES ($1, 'Cliente', 'Cobrança', 50, '2026-06-15') RETURNING id",
+				[shopId],
 			);
-		}
+			const snapshot = async () => ({
+				servicos: await sql("SELECT id, nome, preco::float AS preco FROM servicos WHERE barbearia_id = $1 ORDER BY id", [shopId]),
+				produtos: await sql("SELECT id, nome, preco::float AS preco FROM produtos WHERE barbearia_id = $1 ORDER BY id", [shopId]),
+				despesas: await sql("SELECT id, descricao, valor::float AS valor FROM despesas WHERE barbearia_id = $1 ORDER BY id", [shopId]),
+				contas_receber: await sql("SELECT id, valor::float AS valor, status FROM contas_receber WHERE barbearia_id = $1 ORDER BY id", [shopId]),
+			});
+			const before = await snapshot();
 
-		t.equal(attempts, 4);
+			const routesToTest = [
+				{ method: "POST", url: "/services" },
+				{ method: "PUT", url: `/services/${service.id}` },
+				{ method: "DELETE", url: `/services/${service.id}` },
+				{ method: "POST", url: "/products" },
+				{ method: "PUT", url: `/products/${product.id}` },
+				{ method: "DELETE", url: `/products/${product.id}` },
+				{ method: "POST", url: "/expenses" },
+				{ method: "PUT", url: `/expenses/${expense.id}` },
+				{ method: "DELETE", url: `/expenses/${expense.id}` },
+				{ method: "POST", url: "/receivables" },
+				{ method: "PUT", url: `/receivables/${receivable.id}` },
+				{ method: "POST", url: `/receivables/${receivable.id}/receive` },
+				{ method: "DELETE", url: `/receivables/${receivable.id}` },
+			];
 
-		// 5th attempt: should mark used
-		await t.rejects(
-			authService.verifyEmailCode({ email: "test@example.com", code: "000000" }),
-			{ code: "INVALID_VERIFICATION_CODE" }
-		);
+			for (const route of routesToTest) {
+				const res = await app.inject({
+					method: route.method,
+					url: route.url,
+					headers: b.headers,
+					payload: route.method !== "DELETE" ? { name: "Test", price: 50 } : undefined,
+				});
+				t.equal(res.statusCode, 403, `Expected 403 for ${route.method} ${route.url}`);
+				const body = JSON.parse(res.payload);
+				t.equal(body.error, "Forbidden: insufficient permissions");
+			}
+			t.same(await snapshot(), before, "nenhuma rota negada alterou o banco");
+		}),
+	);
 
-		t.equal(attempts, 5);
-	});
+	t.test("Token version verification blocks invalid sessions", (t) =>
+		withFixtures(t, async (ctx, app) => {
+			const a = await ownerWithShop(ctx, app, "Dono Sessao");
+			t.equal((await app.inject({ method: "GET", url: "/services", headers: a.headers })).statusCode, 200, "token de versão 1 vale enquanto o usuário está na versão 1");
 
-	t.test("Paid appointment financial edit blocked (HTTP 400 APPOINTMENT_PAID_FINANCIAL_EDIT_FORBIDDEN)", async (t) => {
-		const authRepoPath = require.resolve("../src/repositories/authRepository");
-		const appointmentsRepoPath = require.resolve("../src/repositories/appointmentsRepository");
+			// Sessão invalidada no banco (usuário passa à versão 2); o token emitido segue com versão 1.
+			await sql("UPDATE usuarios SET token_version = 2 WHERE id = $1", [a.owner.id]);
 
-		require.cache[authRepoPath] = {
-			exports: {
-				findById: async () => ({
-					id: "admin-1",
-					role: "admin",
-					barbearia_id: "shop-1",
-					token_version: 1,
-				}),
-			},
-		};
+			const res = await app.inject({ method: "GET", url: "/services", headers: a.headers });
 
-		require.cache[appointmentsRepoPath] = {
-			exports: {
-				findById: async () => ({
-					id: "apt-1",
-					barbearia_id: "shop-1",
-					status: "paid",
-					value: 50,
-					payment_method_id: "method-1",
-				}),
-				update: async (_id, payload) => ({ id: "apt-1", ...payload }),
-			},
-		};
+			t.equal(res.statusCode, 401);
+		}),
+	);
 
-		const paymentMethodsRepoPath = require.resolve("../src/repositories/paymentMethodsRepository");
-		require.cache[paymentMethodsRepoPath] = {
-			exports: {
-				findById: async () => ({ id: "method-1", active: true, fee_percent: 0 }),
-			},
-		};
+	t.test("OTP code limit blocks code after 5 failed attempts", (t) =>
+		withFixtures(t, async (ctx) => {
+			const user = await fx.createUser(ctx, { verified: false });
+			const [code] = await sql(
+				"INSERT INTO email_verification_codes (user_id, code_hash, expira_em) VALUES ($1, $2, now() + interval '15 minutes') RETURNING id",
+				[user.id, crypto.randomBytes(16).toString("hex")],
+			);
+			const state = async () => (await sql("SELECT attempts_count AS n, usado_em FROM email_verification_codes WHERE id = $1", [code.id]))[0];
 
-		delete require.cache[require.resolve("../src/services/authService")];
-		delete require.cache[require.resolve("../src/middleware/auth")];
-		delete require.cache[require.resolve("../src/services/appointmentsService")];
-		delete require.cache[require.resolve("../src/controllers/appointmentsController")];
-		delete require.cache[require.resolve("../src/routes/appointments")];
-		delete require.cache[require.resolve("../src/routes")];
-		delete require.cache[require.resolve("../src/app")];
+			// Attempt 1 to 4
+			for (let i = 0; i < 4; i++) {
+				await t.rejects(AuthService.verifyEmailCode({ email: user.email, code: "000000" }), { code: "INVALID_VERIFICATION_CODE" });
+			}
 
-		const { buildApp } = require("../src/app");
-		const app = await buildApp();
+			const afterFour = await state();
+			t.equal(afterFour.n, 4);
+			t.equal(afterFour.usado_em, null, "código ainda ativo após 4 tentativas");
 
-		const token = jwt.sign({ userId: "admin-1", tokenVersion: 1 }, jwtSecret);
+			// 5th attempt: should mark used
+			await t.rejects(AuthService.verifyEmailCode({ email: user.email, code: "000000" }), { code: "INVALID_VERIFICATION_CODE" });
 
-		const res = await app.inject({
-			method: "PUT",
-			url: "/agendamentos/apt-1",
-			headers: { Authorization: `Bearer ${token}` },
-			payload: { value: 100, status: "paid" },
-		});
+			const afterFive = await state();
+			t.equal(afterFive.n, 5);
+			t.ok(afterFive.usado_em, "código marcado como usado na 5ª tentativa");
+			t.equal((await sql("SELECT email_verificado_em FROM usuarios WHERE id = $1", [user.id]))[0].email_verificado_em, null, "e-mail segue não verificado");
+		}),
+	);
 
-		t.equal(res.statusCode, 400, "Should block updating value of paid appointment");
-		const body = JSON.parse(res.payload);
-		t.equal(body.code, "APPOINTMENT_PAID_FINANCIAL_EDIT_FORBIDDEN");
+	t.test("Paid appointment financial edit blocked (HTTP 400 APPOINTMENT_PAID_FINANCIAL_EDIT_FORBIDDEN)", (t) =>
+		withFixtures(t, async (ctx, app) => {
+			const a = await ownerWithShop(ctx, app, "Dono Pago");
+			const pix = await paymentMethodId(a.shop.id);
+			const created = await app.inject({
+				method: "POST",
+				url: "/agendamentos",
+				headers: a.headers,
+				payload: { client_name: "Cliente pago", day_key: "2026-06-15", time_slot: "10:00", value: 50, status: "paid", payment_method_id: pix },
+			});
+			t.equal(created.statusCode, 201, "agendamento pago criado pela rota real");
+			const id = JSON.parse(created.payload).id;
+			const row = async () => (await sql("SELECT status_pagamento, total::float AS total, forma_pagamento_id, valor_liquido::float AS liquido FROM agendamentos WHERE id = $1", [id]))[0];
+			const before = await row();
 
-		await app.close();
+			const res = await app.inject({
+				method: "PUT",
+				url: `/agendamentos/${id}`,
+				headers: a.headers,
+				payload: { value: 100, status: "paid" },
+			});
 
-		// Cleanup mocks to avoid leaking
-		delete require.cache[authRepoPath];
-		delete require.cache[appointmentsRepoPath];
-		delete require.cache[require.resolve("../src/services/authService")];
-		delete require.cache[require.resolve("../src/middleware/auth")];
-		delete require.cache[require.resolve("../src/services/appointmentsService")];
-		delete require.cache[require.resolve("../src/controllers/appointmentsController")];
-		delete require.cache[require.resolve("../src/routes/appointments")];
-		delete require.cache[require.resolve("../src/routes")];
-		delete require.cache[require.resolve("../src/app")];
-	});
+			t.equal(res.statusCode, 400, "Should block updating value of paid appointment");
+			t.equal(JSON.parse(res.payload).code, "APPOINTMENT_PAID_FINANCIAL_EDIT_FORBIDDEN");
+			t.same(await row(), before, "valor do agendamento pago intacto no banco");
+		}),
+	);
 });
