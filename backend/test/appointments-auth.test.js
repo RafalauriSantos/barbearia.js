@@ -1,561 +1,356 @@
 const t = require("tap");
+const { loadTestEnv, assertLocalOnly } = require("./support/local-guard");
 
-function loadService({
-	appointmentsRepository,
-	barbersRepository,
-	paymentMethodsRepository = { findById: async () => null },
-	servicesRepository = { findById: async () => null },
-	productsRepository = { findById: async () => null },
-	clientsRepository = { findFixedClientById: async () => null },
-	receivablesRepository = {
-		upsertFromAppointment: async () => null,
-		updateByAppointment: async () => null,
-	},
-	supplierPayablesRepository = {
-		syncFromAppointment: async () => null,
-	},
-}) {
-	const appointmentsPath = require.resolve(
-		"../src/repositories/appointmentsRepository",
-	);
-	const barbersPath = require.resolve("../src/repositories/barbersRepository");
-	const paymentMethodsPath = require.resolve(
-		"../src/repositories/paymentMethodsRepository",
-	);
-	const servicePath = require.resolve("../src/services/appointmentsService");
-	const servicesPath = require.resolve("../src/repositories/servicesRepository");
-	const productsPath = require.resolve("../src/repositories/productsRepository");
-	const clientsPath = require.resolve("../src/repositories/clientsRepository");
-	const receivablesPath = require.resolve(
-		"../src/repositories/receivablesRepository",
-	);
-	const supplierPayablesPath = require.resolve(
-		"../src/repositories/supplierPayablesRepository",
-	);
+loadTestEnv();
+assertLocalOnly();
 
-	require.cache[appointmentsPath] = {
-		exports: { findConflict: async () => null, ...appointmentsRepository },
+const { sql, ownerWithShop, barberWithLogin, paymentMethodId, withFixtures } = require("./support/real-helpers");
+const AuthService = require("../src/services/authService");
+const AppointmentsService = require("../src/services/appointmentsService");
+
+t.setTimeout(120000);
+
+// Barbearia real: dono (admin) e dois barbeiros com usuário e login reais.
+async function setup(ctx, app) {
+	const a = await ownerWithShop(ctx, app, "Dono Agenda");
+	const b1 = await barberWithLogin(ctx, app, a.shop, "Barbeiro 1");
+	const b2 = await barberWithLogin(ctx, app, a.shop, "Barbeiro 2");
+	return {
+		...a,
+		b1,
+		b2,
+		adminUser: await AuthService.getCurrentUser(a.owner.id),
+		barberUser: await AuthService.getCurrentUser(b1.user.id),
 	};
-	require.cache[barbersPath] = { exports: barbersRepository };
-	require.cache[paymentMethodsPath] = { exports: paymentMethodsRepository };
-	require.cache[servicesPath] = { exports: servicesRepository };
-	require.cache[productsPath] = { exports: productsRepository };
-	require.cache[clientsPath] = { exports: clientsRepository };
-	require.cache[receivablesPath] = { exports: receivablesRepository };
-	require.cache[supplierPayablesPath] = { exports: supplierPayablesRepository };
-	delete require.cache[servicePath];
-
-	return require("../src/services/appointmentsService");
 }
 
-const adminUser = {
-	id: "user-admin",
-	role: "admin",
-	barbearia_id: "shop-1",
-	barbeiro_id: "barber-admin",
-};
+const rows = (shopId) => sql("SELECT id, barbeiro_id FROM agendamentos WHERE barbearia_id = $1 ORDER BY hora, id", [shopId]);
+const row = async (id) =>
+	(
+		await sql(
+			`SELECT barbearia_id, barbeiro_id, status_pagamento, total::float AS total, forma_pagamento_id,
+				taxa_pagamento_percentual::float AS taxa_pct, taxa_pagamento_valor::float AS taxa_valor,
+				valor_liquido::float AS liquido, data_pagamento::text AS data_pagamento
+			 FROM agendamentos WHERE id = $1`,
+			[id],
+		)
+	)[0];
 
-const barberUser = {
-	id: "user-barber",
-	role: "barbeiro",
-	barbearia_id: "shop-1",
-	barbeiro_id: "barber-1",
-};
+t.test("admin appointment list respects shop and optional barber filter", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const s = await setup(ctx, app);
+		const other = await ownerWithShop(ctx, app, "Dono Vizinho");
+		const otherBarber = (await barberWithLogin(ctx, app, other.shop, "Barbeiro Vizinho")).barber;
 
-t.test("admin appointment list respects shop and optional barber filter", async (t) => {
-	let capturedFilter;
-	const service = loadService({
-		appointmentsRepository: {
-			findAll: async (filter) => {
-				capturedFilter = filter;
-				return [];
-			},
-		},
-		barbersRepository: {
-			findByIdInBarbearia: async (id, barbeariaId) => ({
-				id,
-				barbearia_id: barbeariaId,
-			}),
-		},
-	});
+		const a1 = await AppointmentsService.createAppointment({ client_name: "C1", day_key: "2026-05-17", time_slot: "10:00" }, s.barberUser);
+		const a2 = await AppointmentsService.createAppointment(
+			{ client_name: "C2", day_key: "2026-05-17", time_slot: "11:00", barbeiro_id: s.b2.barber.id },
+			s.adminUser,
+		);
+		await AppointmentsService.createAppointment({ client_name: "C3", day_key: "2026-05-18", time_slot: "10:00", barbeiro_id: s.b2.barber.id }, s.adminUser);
+		await sql(
+			"INSERT INTO agendamentos (barbearia_id, barbeiro_id, cliente_nome, data, hora) VALUES ($1, $2, 'Vizinho', '2026-05-17', '10:00')",
+			[other.shop.id, otherBarber.id],
+		);
 
-	await service.listAppointments(
-		{ data: "2026-05-17", barbeiro_id: "barber-2" },
-		adminUser,
-	);
+		const filtered = await AppointmentsService.listAppointments({ data: "2026-05-17", barbeiro_id: s.b2.barber.id }, s.adminUser);
+		t.same(filtered.map((a) => a.id), [a2.id], "só o atendimento do barbeiro 2 no dia");
+		t.equal(filtered[0].barbearia_id, s.shop.id);
 
-	t.same(capturedFilter, {
-		date: "2026-05-17",
-		barbeariaId: "shop-1",
-		barbeiroId: "barber-2",
-	});
-});
+		const all = await AppointmentsService.listAppointments({ data: "2026-05-17" }, s.adminUser);
+		t.same(all.map((a) => a.id).sort(), [a1.id, a2.id].sort(), "sem filtro de barbeiro: todos da barbearia, nenhum do vizinho");
 
-t.test("barber appointment list ignores requested barber and uses own barber", async (t) => {
-	let capturedFilter;
-	const service = loadService({
-		appointmentsRepository: {
-			findAll: async (filter) => {
-				capturedFilter = filter;
-				return [];
-			},
-		},
-		barbersRepository: {
-			findByIdInBarbearia: async () => null,
-		},
-	});
+		await t.rejects(
+			AppointmentsService.listAppointments({ data: "2026-05-17", barbeiro_id: otherBarber.id }, s.adminUser),
+			{ status: 403, code: "BARBER_FORBIDDEN" },
+			"barbeiro de outra barbearia não pode ser filtrado",
+		);
+	}),
+);
 
-	await service.listAppointments(
-		{ data: "2026-05-17", barbeiro_id: "barber-2" },
-		barberUser,
-	);
+t.test("barber appointment list ignores requested barber and uses own barber", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const s = await setup(ctx, app);
+		const own = await AppointmentsService.createAppointment({ client_name: "Meu", day_key: "2026-05-17", time_slot: "10:00" }, s.barberUser);
+		await AppointmentsService.createAppointment(
+			{ client_name: "Do outro", day_key: "2026-05-17", time_slot: "11:00", barbeiro_id: s.b2.barber.id },
+			s.adminUser,
+		);
 
-	t.same(capturedFilter, {
-		date: "2026-05-17",
-		barbeariaId: "shop-1",
-		barbeiroId: "barber-1",
-	});
-});
+		const list = await AppointmentsService.listAppointments({ data: "2026-05-17", barbeiro_id: s.b2.barber.id }, s.barberUser);
 
-t.test("barber create ignores payload barber and uses own barber", async (t) => {
-	let capturedPayload;
-	let capturedContext;
-	const service = loadService({
-		appointmentsRepository: {
-			create: async (payload, context) => {
-				capturedPayload = payload;
-				capturedContext = context;
-				return { id: "appt-1", ...payload };
-			},
-		},
-		barbersRepository: {
-			findByIdInBarbearia: async () => null,
-		},
-	});
+		t.same(list.map((a) => a.id), [own.id], "volta só os do próprio barbeiro, mesmo pedindo o barbeiro 2");
+		t.equal(list[0].barbeiro_id, s.b1.barber.id);
+		t.equal(list[0].barbearia_id, s.shop.id);
+	}),
+);
 
-	await service.createAppointment(
-		{ client_name: "Cliente", barbeiro_id: "barber-2" },
-		barberUser,
-	);
+t.test("barber create ignores payload barber and uses own barber", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const s = await setup(ctx, app);
 
-	t.equal(capturedPayload.barbeiro_id, "barber-1");
-	t.same(capturedContext, {
-		barbeariaId: "shop-1",
-		barbeiroId: "barber-1",
-		userId: "user-barber",
-	});
-});
+		const created = await AppointmentsService.createAppointment(
+			{ client_name: "Cliente", day_key: "2026-05-17", time_slot: "10:00", barbeiro_id: s.b2.barber.id },
+			s.barberUser,
+		);
 
-t.test("fiado appointment delegates financial sync to atomic repository", async (t) => {
-	let capturedContext;
-	const appointment = {
-		id: "appt-fiado-1",
-		barbearia_id: "shop-1",
-		barbeiro_id: "barber-1",
-		client_name: "Cliente Fiado",
-		status: "fiado",
-		value: 90,
-		day_key: "2026-06-20",
-		time_slot: "14:00",
-	};
-	const service = loadService({
-		appointmentsRepository: {
-			create: async (_payload, context) => {
-				capturedContext = context;
-				return appointment;
-			},
-		},
-		barbersRepository: {
-			findByIdInBarbearia: async () => null,
-		},
-		receivablesRepository: {
-			upsertFromAppointment: async () => {
-				throw new Error("financial sync must be atomic inside repository");
-			},
-			updateByAppointment: async () => null,
-		},
-	});
+		t.equal(created.barbeiro_id, s.b1.barber.id);
+		const saved = await row(created.id);
+		t.equal(saved.barbeiro_id, s.b1.barber.id, "gravado com o barbeiro do usuário, não o do payload");
+		t.equal(saved.barbearia_id, s.shop.id);
+		t.equal((await rows(s.shop.id)).length, 1);
+	}),
+);
 
-	const result = await service.createAppointment(
-		{
-			client_name: "Cliente Fiado",
-			status: "fiado",
-			data: "2026-06-20",
-			hora: "14:00",
-			value: 90,
-		},
-		barberUser,
-	);
+t.test("fiado appointment delegates financial sync to atomic repository", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const s = await setup(ctx, app);
 
-	t.equal(result.id, appointment.id);
-	t.same(capturedContext, {
-		barbeariaId: "shop-1",
-		barbeiroId: "barber-1",
-		userId: "user-barber",
-	});
-});
+		const result = await AppointmentsService.createAppointment(
+			{ client_name: "Cliente Fiado", status: "fiado", data: "2026-06-20", hora: "14:00", value: 90 },
+			s.barberUser,
+		);
 
-t.test("appointment creation rejects an occupied barber time", async (t) => {
-	const service = loadService({
-		appointmentsRepository: {
-			findConflict: async () => ({ id: "existing-appointment" }),
-			create: async () => {
-				throw new Error("create should not run");
-			},
-		},
-		barbersRepository: {
-			findByIdInBarbearia: async () => null,
-		},
-	});
+		t.ok(result.id);
+		t.equal(result.status, "fiado");
+		t.equal(result.barbearia_id, s.shop.id);
+		t.equal(result.barbeiro_id, s.b1.barber.id);
+		const saved = await row(result.id);
+		t.equal(saved.status_pagamento, "fiado");
+		const receivables = await sql(
+			"SELECT valor::float AS valor, status, barbeiro_id, criado_por_usuario_id FROM contas_receber WHERE agendamento_id = $1",
+			[result.id],
+		);
+		t.equal(receivables.length, 1, "a conta a receber nasce na mesma operação atômica, uma só");
+		t.equal(receivables[0].valor, 90);
+		t.equal(receivables[0].status, "aberto");
+		t.equal(receivables[0].barbeiro_id, s.b1.barber.id);
+		t.equal(receivables[0].criado_por_usuario_id, s.b1.user.id, "autoria do usuário logado gravada pelo contexto");
+	}),
+);
 
-	await t.rejects(
-		service.createAppointment(
-			{
-				client_name: "Cliente",
-				data: "2026-06-20",
-				hora: "14:00",
-			},
-			barberUser,
-		),
-		{ status: 409, code: "APPOINTMENT_CONFLICT" },
-	);
-});
+t.test("appointment creation rejects an occupied barber time", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const s = await setup(ctx, app);
+		await AppointmentsService.createAppointment({ client_name: "Primeiro", data: "2026-06-20", hora: "14:00" }, s.barberUser);
 
-t.test("barber cannot update another barber appointment", async (t) => {
-	const service = loadService({
-		appointmentsRepository: {
-			findById: async () => ({
-				id: "appt-1",
-				barbearia_id: "shop-1",
-				barbeiro_id: "barber-2",
-			}),
-			update: async () => {
-				throw new Error("update should not run");
-			},
-		},
-		barbersRepository: {
-			findByIdInBarbearia: async () => null,
-		},
-	});
+		await t.rejects(
+			AppointmentsService.createAppointment({ client_name: "Cliente", data: "2026-06-20", hora: "14:00" }, s.barberUser),
+			{ status: 409, code: "APPOINTMENT_CONFLICT" },
+		);
+		t.equal((await rows(s.shop.id)).length, 1, "o segundo não foi criado");
+	}),
+);
 
-	await t.rejects(
-		service.updateAppointment("appt-1", { value: 50 }, barberUser),
-		{ status: 403, code: "APPOINTMENT_FORBIDDEN" },
-	);
-});
+t.test("barber cannot update another barber appointment", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const s = await setup(ctx, app);
+		const appt = await AppointmentsService.createAppointment(
+			{ client_name: "Do outro", day_key: "2026-05-17", time_slot: "10:00", value: 80, barbeiro_id: s.b2.barber.id },
+			s.adminUser,
+		);
+		const before = await row(appt.id);
 
-t.test("paid appointment stores payment fee snapshot from method", async (t) => {
-	let capturedPayload;
-	let paymentContext;
-	const service = loadService({
-		appointmentsRepository: {
-			findById: async () => ({
-				id: "appt-1",
-				barbearia_id: "shop-1",
-				barbeiro_id: "barber-1",
-				value: 100,
-				status: "normal",
-			}),
-			update: async (_id, payload) => {
-				capturedPayload = payload;
-				return { id: "appt-1", ...payload };
-			},
-		},
-		barbersRepository: {
-			findByIdInBarbearia: async () => null,
-		},
-		paymentMethodsRepository: {
-			findById: async (id, context) => {
-				paymentContext = context;
-				return {
-					id,
-					active: true,
-					fee_percent: 1.71,
-				};
-			},
-		},
-	});
+		await t.rejects(AppointmentsService.updateAppointment(appt.id, { value: 50 }, s.barberUser), { status: 403, code: "APPOINTMENT_FORBIDDEN" });
+		t.same(await row(appt.id), before, "nada mudou no banco");
+	}),
+);
 
-	await service.updateAppointment(
-		"appt-1",
-		{ status: "paid", payment_method_id: "method-credit" },
-		barberUser,
-	);
+t.test("paid appointment stores payment fee snapshot from method", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const s = await setup(ctx, app);
+		const other = await ownerWithShop(ctx, app, "Dono Vizinho");
+		const method = await paymentMethodId(s.shop.id, "cartao_credito");
+		await sql("UPDATE formas_pagamento SET taxa_percentual = 1.71 WHERE id = $1", [method]);
+		const appt = await AppointmentsService.createAppointment(
+			{ client_name: "Cliente", day_key: "2026-06-20", time_slot: "10:00", value: 100 },
+			s.barberUser,
+		);
 
-	t.equal(capturedPayload.payment_method_id, "method-credit");
-	t.equal(capturedPayload.payment_fee_percent, 1.71);
-	t.equal(capturedPayload.payment_fee_value, 1.71);
-	t.equal(capturedPayload.net_value, 98.29);
-	t.same(paymentContext, { barbeariaId: "shop-1" });
-});
+		const updated = await AppointmentsService.updateAppointment(appt.id, { status: "paid", payment_method_id: method }, s.barberUser);
 
-t.test("appointment rejects catalog items outside the authenticated shop", async (t) => {
-	const service = loadService({
-		appointmentsRepository: {
-			create: async () => {
-				throw new Error("create should not run");
-			},
-		},
-		barbersRepository: {
-			findByIdInBarbearia: async () => null,
-		},
-		servicesRepository: {
-			findById: async () => null,
-		},
-	});
+		t.equal(updated.payment_method_id, method);
+		t.equal(updated.payment_fee_percent, 1.71);
+		t.equal(updated.payment_fee_value, 1.71);
+		t.equal(updated.net_value, 98.29);
+		const saved = await row(appt.id);
+		t.equal(saved.forma_pagamento_id, method);
+		t.equal(saved.taxa_pct, 1.71);
+		t.equal(saved.taxa_valor, 1.71);
+		t.equal(saved.liquido, 98.29);
 
-	await t.rejects(
-		service.createAppointment(
+		// O método é buscado no contexto da barbearia do usuário: o de outra barbearia é recusado.
+		const foreignMethod = await paymentMethodId(other.shop.id, "cartao_credito");
+		const second = await AppointmentsService.createAppointment({ client_name: "Outro", day_key: "2026-06-20", time_slot: "11:00", value: 100 }, s.barberUser);
+		await t.rejects(
+			AppointmentsService.updateAppointment(second.id, { status: "paid", payment_method_id: foreignMethod }, s.barberUser),
+			{ status: 400, code: "PAYMENT_METHOD_INVALID" },
+			"forma de pagamento de outra barbearia não vale",
+		);
+		t.equal((await row(second.id)).status_pagamento, "pendente");
+	}),
+);
+
+t.test("appointment rejects catalog items outside the authenticated shop", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const s = await setup(ctx, app);
+		const other = await ownerWithShop(ctx, app, "Dono Vizinho");
+		const [foreign] = await sql("INSERT INTO servicos (barbearia_id, nome, preco) VALUES ($1, 'Invasao', 1) RETURNING id", [other.shop.id]);
+
+		await t.rejects(
+			AppointmentsService.createAppointment(
+				{
+					client_name: "Cliente",
+					day_key: "2026-06-21",
+					time_slot: "10:00",
+					services: [{ id: foreign.id, name: "Invasao", price: 1, quantity: 1 }],
+				},
+				s.barberUser,
+			),
+			{ status: 400, code: "CATALOG_ITEM_INVALID" },
+		);
+		t.equal((await rows(s.shop.id)).length, 0, "nenhum atendimento criado");
+	}),
+);
+
+t.test("appointment uses canonical product financial fields from the shop catalog", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const s = await setup(ctx, app);
+		const [product] = await sql(
+			`INSERT INTO produtos (barbearia_id, nome, preco, tipo_compra, custo, fornecedor, comissao_venda_percentual, quantidade_estoque)
+			 VALUES ($1, 'Pomada oficial', 35, 'consignado', 18, 'Fornecedor oficial', 20, 5) RETURNING id`,
+			[s.shop.id],
+		);
+
+		const created = await AppointmentsService.createAppointment(
 			{
 				client_name: "Cliente",
 				day_key: "2026-06-21",
-				time_slot: "10:00",
-				services: [
-					{ id: "foreign-service", name: "Invasao", price: 1, quantity: 1 },
+				time_slot: "11:00",
+				products: [
+					{
+						id: product.id,
+						name: "Produto adulterado",
+						price: 0.01,
+						quantity: 2,
+						purchase_type: "avista",
+						cost_price: 0,
+						seller_commission_percent: 0,
+					},
 				],
 			},
-			barberUser,
-		),
-		{ status: 400, code: "CATALOG_ITEM_INVALID" },
-	);
-});
+			s.barberUser,
+		);
 
-t.test("appointment uses canonical product financial fields from the shop catalog", async (t) => {
-	let capturedPayload;
-	const service = loadService({
-		appointmentsRepository: {
-			create: async (payload) => {
-				capturedPayload = payload;
-				return {
-					id: "appt-product",
-					barbearia_id: "shop-1",
-					...payload,
-				};
-			},
-		},
-		barbersRepository: {
-			findByIdInBarbearia: async () => null,
-		},
-		productsRepository: {
-			findById: async (id, context) => ({
-				id,
-				barbearia_id: context.barbeariaId,
+		t.same(created.products, [
+			{
+				id: product.id,
+				catalog_id: product.id,
 				name: "Pomada oficial",
 				price: 35,
+				quantity: 2,
 				purchase_type: "consignado",
 				cost_price: 18,
 				supplier_name: "Fornecedor oficial",
 				seller_commission_percent: 20,
-				stock_quantity: 5,
-				active: true,
-			}),
-		},
-	});
-
-	await service.createAppointment(
-		{
-			client_name: "Cliente",
-			day_key: "2026-06-21",
-			time_slot: "11:00",
-			products: [
-				{
-					id: "product-1",
-					name: "Produto adulterado",
-					price: 0.01,
-					quantity: 2,
-					purchase_type: "avista",
-					cost_price: 0,
-					seller_commission_percent: 0,
-				},
-			],
-		},
-		barberUser,
-	);
-
-	t.same(capturedPayload.products, [
-		{
-			id: "product-1",
-			name: "Pomada oficial",
-			price: 35,
-			quantity: 2,
-			purchase_type: "consignado",
-			cost_price: 18,
-			supplier_name: "Fornecedor oficial",
-			seller_commission_percent: 20,
-		},
-	]);
-});
-
-t.test("paid appointment requires payment method", async (t) => {
-	const service = loadService({
-		appointmentsRepository: {
-			findById: async () => ({
-				id: "appt-1",
-				barbearia_id: "shop-1",
-				barbeiro_id: "barber-1",
-				value: 100,
-				status: "normal",
-			}),
-			update: async () => {
-				throw new Error("update should not run");
 			},
-		},
-		barbersRepository: {
-			findByIdInBarbearia: async () => null,
-		},
-	});
+		]);
+		t.equal(created.value, 70, "total vem do preço do catálogo");
+		const [item] = await sql(
+			`SELECT nome_produto, preco_unitario::float AS preco, quantidade, tipo_compra, custo_unitario::float AS custo, fornecedor, comissao_venda_percentual::float AS comissao
+			 FROM agendamento_produtos WHERE agendamento_id = $1`,
+			[created.id],
+		);
+		t.same(item, { nome_produto: "Pomada oficial", preco: 35, quantidade: 2, tipo_compra: "consignado", custo: 18, fornecedor: "Fornecedor oficial", comissao: 20 });
+	}),
+);
 
-	await t.rejects(
-		service.updateAppointment("appt-1", { status: "paid" }, barberUser),
-		{ status: 400, code: "PAYMENT_METHOD_REQUIRED" },
-	);
-});
+t.test("paid appointment requires payment method", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const s = await setup(ctx, app);
+		const appt = await AppointmentsService.createAppointment({ client_name: "Cliente", day_key: "2026-06-20", time_slot: "10:00", value: 100 }, s.barberUser);
+		const before = await row(appt.id);
 
-t.test("new backdated paid appointment uses appointment date as payment date", async (t) => {
-	let capturedPayload;
-	let capturedContext;
-	const service = loadService({
-		appointmentsRepository: {
-			create: async (payload, context) => {
-				capturedPayload = payload;
-				capturedContext = context;
-				return { id: "appt-backdated", barbearia_id: "shop-1", ...payload };
+		await t.rejects(AppointmentsService.updateAppointment(appt.id, { status: "paid" }, s.barberUser), { status: 400, code: "PAYMENT_METHOD_REQUIRED" });
+		t.same(await row(appt.id), before, "agendamento segue como estava no banco");
+	}),
+);
+
+t.test("new backdated paid appointment uses appointment date as payment date", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const s = await setup(ctx, app);
+		const pix = await paymentMethodId(s.shop.id, "pix");
+
+		const created = await AppointmentsService.createAppointment(
+			{ client_name: "Cliente retroativo", day_key: "2026-06-15", time_slot: "10:00", value: 50, status: "paid", payment_method_id: pix },
+			s.barberUser,
+		);
+
+		t.equal(created.payment_date, "2026-06-15");
+		const saved = await row(created.id);
+		t.equal(saved.data_pagamento, "2026-06-15", "data de pagamento gravada é a do atendimento");
+		t.equal(saved.status_pagamento, "pago");
+		t.equal(saved.barbearia_id, s.shop.id);
+		t.equal(saved.barbeiro_id, s.b1.barber.id);
+	}),
+);
+
+t.test("appointment delete relies on the atomic repository cleanup", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const s = await setup(ctx, app);
+		const pix = await paymentMethodId(s.shop.id, "pix");
+		const [product] = await sql(
+			`INSERT INTO produtos (barbearia_id, nome, preco, tipo_compra, custo, fornecedor, quantidade_estoque)
+			 VALUES ($1, 'Gel', 25, 'consignado', 13, 'Gerson', 5) RETURNING id`,
+			[s.shop.id],
+		);
+		const appt = await AppointmentsService.createAppointment(
+			{ client_name: "Cliente", day_key: "2026-06-20", time_slot: "10:00", status: "paid", payment_method_id: pix, products: [{ id: product.id, quantity: 2 }] },
+			s.barberUser,
+		);
+		const payable = () => sql("SELECT status FROM contas_pagar_fornecedores WHERE produto_id = $1", [product.id]);
+		const stock = async () => (await sql("SELECT quantidade_estoque AS n FROM produtos WHERE id = $1", [product.id]))[0].n;
+		t.same(await payable(), [{ status: "aberto" }], "conta a pagar ao fornecedor criada pelo fluxo atômico");
+		t.equal(await stock(), 3);
+
+		t.equal(await AppointmentsService.deleteAppointment(appt.id, s.barberUser), true);
+
+		t.same(await rows(s.shop.id), [], "atendimento removido");
+		t.same(await payable(), [{ status: "cancelado" }], "conta a pagar cancelada pela própria exclusão atômica");
+		t.equal(await stock(), 5, "estoque devolvido");
+	}),
+);
+
+t.test("paid appointment item update reuses payment method and recalculates value", (t) =>
+	withFixtures(t, async (ctx, app) => {
+		const s = await setup(ctx, app);
+		const pix = await paymentMethodId(s.shop.id, "pix");
+		const [service] = await sql("INSERT INTO servicos (barbearia_id, nome, preco) VALUES ($1, 'Corte', 80) RETURNING id", [s.shop.id]);
+		const [product] = await sql(
+			`INSERT INTO produtos (barbearia_id, nome, preco, tipo_compra, custo, fornecedor, quantidade_estoque)
+			 VALUES ($1, 'Gel', 25, 'consignado', 13, 'Gerson', 5) RETURNING id`,
+			[s.shop.id],
+		);
+		const appt = await AppointmentsService.createAppointment({ client_name: "Cliente", day_key: "2026-06-20", time_slot: "10:00", value: 100 }, s.barberUser);
+		// Como no cenário original: atendimento ainda "normal" que já carrega a forma de pagamento.
+		await sql("UPDATE agendamentos SET forma_pagamento_id = $1 WHERE id = $2", [pix, appt.id]);
+
+		const updated = await AppointmentsService.updateAppointment(
+			appt.id,
+			{
+				value: 105,
+				services: [{ id: service.id, name: "Corte", price: 80, quantity: 1 }],
+				products: [{ id: product.id, name: "Gel", price: 25, quantity: 1, purchase_type: "consignado", cost_price: 13, supplier_name: "Gerson" }],
 			},
-		},
-		barbersRepository: {
-			findByIdInBarbearia: async () => null,
-		},
-		paymentMethodsRepository: {
-			findById: async (id) => ({ id, active: true, fee_percent: 0 }),
-		},
-		supplierPayablesRepository: {
-			syncFromAppointment: async () => {
-				throw new Error("supplier sync must be atomic inside repository");
-			},
-		},
-	});
+			s.barberUser,
+		);
 
-	await service.createAppointment(
-		{
-			client_name: "Cliente retroativo",
-			day_key: "2026-06-15",
-			time_slot: "10:00",
-			value: 50,
-			status: "paid",
-			payment_method_id: "method-pix",
-		},
-		barberUser,
-	);
-
-	t.equal(capturedPayload.payment_date, "2026-06-15");
-	t.same(capturedContext, {
-		barbeariaId: "shop-1",
-		barbeiroId: "barber-1",
-		userId: "user-barber",
-	});
-});
-
-t.test("appointment delete relies on the atomic repository cleanup", async (t) => {
-	let removeContext;
-	const service = loadService({
-		appointmentsRepository: {
-			findById: async () => ({
-				id: "appt-delete",
-				barbearia_id: "shop-1",
-				barbeiro_id: "barber-1",
-				products: [],
-			}),
-			remove: async (_id, context) => {
-				removeContext = context;
-				return true;
-			},
-		},
-		barbersRepository: {
-			findByIdInBarbearia: async () => null,
-		},
-		supplierPayablesRepository: {
-			syncFromAppointment: async () => {
-				throw new Error("supplier cleanup must be atomic inside repository");
-			},
-		},
-	});
-
-	await service.deleteAppointment("appt-delete", barberUser);
-
-	t.same(removeContext, {
-		barbeariaId: "shop-1",
-		userId: "user-barber",
-	});
-});
-
-t.test("paid appointment item update reuses payment method and recalculates value", async (t) => {
-	let capturedPayload;
-	const service = loadService({
-		appointmentsRepository: {
-			findById: async () => ({
-				id: "appt-1",
-				barbearia_id: "shop-1",
-				barbeiro_id: "barber-1",
-				value: 100,
-				status: "normal",
-				payment_method_id: "method-pix",
-			}),
-			update: async (_id, payload) => {
-				capturedPayload = payload;
-				return { id: "appt-1", ...payload };
-			},
-		},
-		barbersRepository: {
-			findByIdInBarbearia: async () => null,
-		},
-		paymentMethodsRepository: {
-			findById: async (id) => ({
-				id,
-				active: true,
-				fee_percent: 0,
-			}),
-		},
-		servicesRepository: {
-			findById: async (id) => ({
-				id,
-				name: "Corte",
-				price: 80,
-				active: true,
-			}),
-		},
-		productsRepository: {
-			findById: async (id) => ({
-				id,
-				name: "Gel",
-				price: 25,
-				purchase_type: "consignado",
-				cost_price: 13,
-				supplier_name: "Gerson",
-				seller_commission_percent: 0,
-				active: true,
-			}),
-		},
-	});
-
-	const updated = await service.updateAppointment(
-		"appt-1",
-		{
-			value: 105,
-			services: [{ id: "service-1", name: "Corte", price: 80, quantity: 1 }],
-			products: [
-				{
-					id: "product-1",
-					name: "Gel",
-					price: 25,
-					quantity: 1,
-					purchase_type: "consignado",
-					cost_price: 13,
-					supplier_name: "Gerson",
-				},
-			],
-		},
-		barberUser,
-	);
-
-	t.equal(updated.value, 105);
-});
+		t.equal(updated.value, 105);
+		const saved = await row(appt.id);
+		t.equal(saved.total, 105);
+		t.equal(saved.forma_pagamento_id, pix, "forma de pagamento mantida");
+		t.equal(saved.status_pagamento, "pendente");
+		t.equal((await sql("SELECT count(*)::int AS n FROM agendamento_servicos WHERE agendamento_id = $1", [appt.id]))[0].n, 1);
+		t.equal((await sql("SELECT count(*)::int AS n FROM agendamento_produtos WHERE agendamento_id = $1", [appt.id]))[0].n, 1);
+	}),
+);
