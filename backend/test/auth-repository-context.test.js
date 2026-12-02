@@ -1,78 +1,53 @@
 const t = require("tap");
+const { execFileSync } = require("child_process");
+const { loadTestEnv, assertLocalOnly } = require("./support/local-guard");
 
-const envPath = require.resolve("../src/config/env");
-const supabasePath = require.resolve("../src/lib/supabase");
-const repositoryPath = require.resolve("../src/repositories/authRepository");
+loadTestEnv();
+assertLocalOnly();
 
-function createSupabaseStub() {
-	return {
-		from(table) {
-			const query = {
-				select() {
-					return query;
-				},
-				eq() {
-					return query;
-				},
-				async single() {
-					return table === "usuarios" ?
-						{
-							data: {
-								id: "user-without-workspace",
-								email: "user@example.com",
-								senha_hash: "hash",
-							},
-							error: null,
-						}
-					: { data: null, error: null };
-				},
-				async maybeSingle() {
-					return { data: null, error: null };
-				},
-			};
-			return query;
-		},
-	};
-}
+const fx = require("./support/fixtures");
 
-function loadRepository(overrides) {
-	const previous = {};
-	for (const [key, value] of Object.entries(overrides)) {
-		previous[key] = process.env[key];
-		process.env[key] = value;
-	}
+t.setTimeout(120000);
 
-	delete require.cache[envPath];
-	delete require.cache[repositoryPath];
-	require.cache[supabasePath] = { exports: createSupabaseStub() };
+const DEFAULT_SHOP = "11111111-1111-4111-8111-111111111111";
+const DEFAULT_BARBER = "22222222-2222-4222-8222-222222222222";
 
-	const repository = require("../src/repositories/authRepository");
-	return {
-		repository,
-		restore() {
-			for (const key of Object.keys(overrides)) {
-				if (previous[key] === undefined) delete process.env[key];
-				else process.env[key] = previous[key];
-			}
-			delete require.cache[envPath];
-			delete require.cache[repositoryPath];
-			delete require.cache[supabasePath];
-		},
-	};
-}
-
-t.test("production never assigns the development default workspace", async (t) => {
-	const loaded = loadRepository({
-		NODE_ENV: "production",
-		JWT_SECRET: "production-test-secret-with-enough-length",
-		DEFAULT_BARBEARIA_ID: "11111111-1111-4111-8111-111111111111",
-		DEFAULT_BARBEIRO_ID: "22222222-2222-4222-8222-222222222222",
+// O env é lido na carga do módulo: o repositório real roda em processo filho com o NODE_ENV desejado, contra o banco local.
+function findByIdIn(nodeEnv, userId) {
+	const script = `require("./src/repositories/authRepository").findById(process.argv[1]).then(u => console.log(JSON.stringify({ barbearia_id: u.barbearia_id, barbeiro_id: u.barbeiro_id, role: u.role })))`;
+	const out = execFileSync(process.execPath, ["-r", "tsx/cjs", "-e", script, userId], {
+		cwd: require("path").join(__dirname, ".."),
+		env: { ...process.env, NODE_ENV: nodeEnv, DEFAULT_BARBEARIA_ID: DEFAULT_SHOP, DEFAULT_BARBEIRO_ID: DEFAULT_BARBER },
+		encoding: "utf8",
 	});
-	t.teardown(loaded.restore);
+	return JSON.parse(out.trim().split("\n").pop());
+}
 
-	const user = await loaded.repository.findById("user-without-workspace");
+async function withUserWithoutWorkspace(t, fn) {
+	const before = await fx.countAllTables();
+	const ctx = fx.createFixtureContext();
+	try {
+		await fn(await fx.createUser(ctx));
+	} finally {
+		await fx.cleanup(ctx);
+	}
+	await fx.assertNoResidue(ctx);
+	t.same(await fx.countAllTables(), before, "sem resíduo no banco");
+}
 
-	t.equal(user.barbearia_id, null);
-	t.equal(user.barbeiro_id, null);
-	t.equal(user.role, "admin");
-});
+t.test("production never assigns the development default workspace", (t) =>
+	withUserWithoutWorkspace(t, async (user) => {
+		const loaded = findByIdIn("production", user.id);
+		t.equal(loaded.barbearia_id, null);
+		t.equal(loaded.barbeiro_id, null);
+		t.equal(loaded.role, "admin");
+	}),
+);
+
+t.test("outside production the same user does get the default workspace", (t) =>
+	withUserWithoutWorkspace(t, async (user) => {
+		const loaded = findByIdIn("test", user.id);
+		t.equal(loaded.barbearia_id, DEFAULT_SHOP);
+		t.equal(loaded.barbeiro_id, DEFAULT_BARBER);
+	}),
+);
