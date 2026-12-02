@@ -83,3 +83,9 @@ jobs:
         env:
           NODE_OPTIONS: "--no-warnings"
         run: ./scripts/check-all.ps1
+
+      - name: Suíte de navegador local da Agenda (backend e Supabase locais)
+        working-directory: frontend
+        env:
+          NODE_OPTIONS: "--no-warnings"
+        run: npm run test:e2e:local
