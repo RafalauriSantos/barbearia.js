@@ -51,7 +51,12 @@ const AUTH_USER_SNAPSHOT_KEY = "gestor_barbearia_auth_user_v1";
 
 function getStorage(): Storage | null {
 	if (typeof window === "undefined") return null;
-	return window.localStorage;
+	try {
+		return window.localStorage;
+	} catch {
+		// Navegador bloqueou o armazenamento: segue sem persistir.
+		return null;
+	}
 }
 
 function readUserSnapshot(): AuthUser | null {

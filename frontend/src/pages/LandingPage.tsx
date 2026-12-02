@@ -56,8 +56,12 @@ function PrimaryLink({ to, children, className = "" }: PrimaryLinkProps) {
 
 export default function LandingPage() {
 	if (typeof window !== "undefined" && getAccessToken()) {
-		const lastPath =
-			localStorage.getItem("gestor_barbearia_last_path") || "/app";
+		let lastPath = "/app";
+		try {
+			lastPath = localStorage.getItem("gestor_barbearia_last_path") || "/app";
+		} catch {
+			// Armazenamento bloqueado: volta para /app.
+		}
 		return <Navigate to={lastPath} replace />;
 	}
 

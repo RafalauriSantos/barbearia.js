@@ -64,6 +64,9 @@ const AppointmentSwipeRow = memo(function AppointmentSwipeRow({
 	const [dragAction, setDragAction] = useState<"paid" | "fiado" | null>(null);
 	const [isExpanded, setIsExpanded] = useState(false);
 	const pointerRef = useRef<PointerState | null>(null);
+	// Último evento de ponteiro (toque ou caneta). O Android manda, logo depois, eventos de mouse
+	// de compatibilidade para o mesmo toque; eles são ignorados para não abrir/fechar a linha duas vezes.
+	const ultimoPonteiroRef = useRef(0);
 
 	const resetDrag = () => {
 		pointerRef.current = null;
@@ -175,6 +178,7 @@ const AppointmentSwipeRow = memo(function AppointmentSwipeRow({
 	};
 
 	const handlePointerEnd = (event: React.PointerEvent<HTMLButtonElement>) => {
+		ultimoPonteiroRef.current = Date.now();
 		const pointerId = event.pointerId;
 		const currentTarget = event.currentTarget;
 		endGesture(pointerId, currentTarget);
@@ -186,6 +190,7 @@ const AppointmentSwipeRow = memo(function AppointmentSwipeRow({
 
 	const handleMouseDown = (event: React.MouseEvent<HTMLButtonElement>) => {
 		if (pointerRef.current) return;
+		if (Date.now() - ultimoPonteiroRef.current < 800) return;
 		if (event.button !== 0) return;
 		startGesture(event.clientX, event.clientY);
 	};
