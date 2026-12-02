@@ -1,109 +1,121 @@
-process.env.SUPABASE_URL = process.env.SUPABASE_URL || "http://localhost";
-process.env.SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || "anon";
-
 const t = require("tap");
+const { loadTestEnv, assertLocalOnly } = require("./support/local-guard");
 
-function loadRepository() {
-	const calls = [];
-	const supabasePath = require.resolve("../src/lib/supabase");
-	const repositoryPath = require.resolve(
-		"../src/repositories/appointmentsRepository",
-	);
-	const appointmentRow = {
-		id: "appointment-1",
-		barbearia_id: "shop-1",
-		barbeiro_id: "barber-1",
-		cliente_nome: "Cliente",
-		data: "2026-06-21",
-		hora: "10:00",
-		total: 60,
-		status_pagamento: "pendente",
-		agendamento_servicos: [],
-		agendamento_produtos: [],
-	};
+loadTestEnv();
+assertLocalOnly();
 
-	const supabase = {
-		async rpc(name, payload) {
-			calls.push({ type: "rpc", name, payload });
-			return {
-				data: name === "salvar_agendamento_atomico" ? "appointment-1" : true,
-				error: null,
-			};
-		},
-		from(table) {
-			calls.push({ type: "from", table });
-			const query = {
-				select() {
-					return query;
-				},
-				eq() {
-					return query;
-				},
-				async single() {
-					return { data: appointmentRow, error: null };
-				},
-			};
-			return query;
-		},
-	};
+const fx = require("./support/fixtures");
+const { sql, withFixtures } = require("./support/real-helpers");
+const repository = require("../src/repositories/appointmentsRepository");
 
-	require.cache[supabasePath] = { exports: supabase };
-	delete require.cache[repositoryPath];
-	return {
-		repository: require("../src/repositories/appointmentsRepository"),
-		calls,
-	};
+t.setTimeout(120000);
+
+// Barbearia real com um serviço (R$ 40) e um produto (R$ 20, estoque 5) no catálogo.
+async function setup(ctx) {
+	const owner = await fx.createUser(ctx);
+	const shop = await fx.createShop(ctx, { ownerId: owner.id });
+	const barber = await fx.createBarber(ctx, { shopId: shop.id, userId: owner.id, cargo: "dono" });
+	const [service] = await sql("INSERT INTO servicos (barbearia_id, nome, preco) VALUES ($1, 'Corte', 40) RETURNING id", [shop.id]);
+	const [product] = await sql("INSERT INTO produtos (barbearia_id, nome, preco, quantidade_estoque) VALUES ($1, 'Gel', 20, 5) RETURNING id", [shop.id]);
+	return { owner, shop, barber, service, product, scope: { barbeariaId: shop.id, barbeiroId: barber.id, userId: owner.id } };
 }
 
-t.test("appointment create uses one atomic save RPC", async (t) => {
-	const { repository, calls } = loadRepository();
-	await repository.create(
-		{
-			client_name: "Cliente",
-			day_key: "2026-06-21",
-			time_slot: "10:00",
-			services: [{ id: "service-1", quantity: 1, price: 40, name: "Corte" }],
-			products: [{ id: "product-1", quantity: 1, price: 20, name: "Gel" }],
-		},
-		{ barbeariaId: "shop-1", barbeiroId: "barber-1", userId: "user-1" },
-	);
+const stock = async (productId) => (await sql("SELECT quantidade_estoque AS n FROM produtos WHERE id = $1", [productId]))[0].n;
+const countOf = async (table, id) => (await sql(`SELECT count(*)::int AS n FROM ${table} WHERE agendamento_id = $1`, [id]))[0].n;
 
-	const rpcCalls = calls.filter((call) => call.type === "rpc");
-	t.equal(rpcCalls.length, 1);
-	t.equal(rpcCalls[0].name, "salvar_agendamento_atomico");
-	t.equal(rpcCalls[0].payload.p_agendamento.barbearia_id, "shop-1");
-	t.equal(rpcCalls[0].payload.p_usuario_id, "user-1");
-	t.equal(rpcCalls[0].payload.p_servicos[0].id, "service-1");
-	t.equal(rpcCalls[0].payload.p_produtos[0].id, "product-1");
-});
-
-t.test("appointment update uses the same atomic save RPC", async (t) => {
-	const { repository, calls } = loadRepository();
-	await repository.update(
-		"appointment-1",
-		{ status: "paid", products: [] },
-		{ barbeariaId: "shop-1", userId: "user-1" },
-	);
-
-	const rpcCalls = calls.filter((call) => call.type === "rpc");
-	t.equal(rpcCalls.length, 1);
-	t.equal(rpcCalls[0].name, "salvar_agendamento_atomico");
-	t.equal(rpcCalls[0].payload.p_agendamento.id, "appointment-1");
-});
-
-t.test("appointment delete uses one atomic delete RPC", async (t) => {
-	const { repository, calls } = loadRepository();
-	await repository.remove("appointment-1", { barbeariaId: "shop-1" });
-
-	const rpcCalls = calls.filter((call) => call.type === "rpc");
-	t.same(rpcCalls, [
-		{
-			type: "rpc",
-			name: "excluir_agendamento_atomico",
-			payload: {
-				p_agendamento_id: "appointment-1",
-				p_barbearia_id: "shop-1",
+t.test("appointment create saves appointment, services and products atomically", (t) =>
+	withFixtures(t, async (ctx) => {
+		const s = await setup(ctx);
+		const created = await repository.create(
+			{
+				client_name: "Cliente",
+				day_key: "2026-06-21",
+				time_slot: "10:00",
+				services: [{ id: s.service.id, quantity: 1, price: 40, name: "Corte" }],
+				products: [{ id: s.product.id, quantity: 1, price: 20, name: "Gel" }],
 			},
-		},
-	]);
-});
+			s.scope,
+		);
+
+		t.equal(created.barbearia_id, s.shop.id);
+		t.equal(created.barbeiro_id, s.barber.id);
+		t.equal(created.services[0].id, s.service.id);
+		t.equal(created.products[0].id, s.product.id);
+		t.equal(await countOf("agendamento_servicos", created.id), 1);
+		t.equal(await countOf("agendamento_produtos", created.id), 1);
+		t.equal(Number((await sql("SELECT total FROM agendamentos WHERE id = $1", [created.id]))[0].total), 60);
+		t.equal(await stock(s.product.id), 4, "estoque baixou na mesma operação");
+	}),
+);
+
+t.test("appointment create with an invalid catalog item leaves nothing behind", (t) =>
+	withFixtures(t, async (ctx) => {
+		const s = await setup(ctx);
+		const other = await setup(ctx);
+
+		await t.rejects(
+			repository.create(
+				{
+					client_name: "Cliente",
+					day_key: "2026-06-21",
+					time_slot: "10:00",
+					services: [{ id: s.service.id, quantity: 1 }],
+					products: [{ id: other.product.id, quantity: 1 }],
+				},
+				s.scope,
+			),
+			{ code: "CATALOG_ITEM_INVALID" },
+		);
+		t.same(await sql("SELECT id FROM agendamentos WHERE barbearia_id = $1", [s.shop.id]), [], "nenhum agendamento parcial");
+		t.equal(await stock(other.product.id), 5);
+	}),
+);
+
+t.test("appointment update uses the same atomic save", (t) =>
+	withFixtures(t, async (ctx) => {
+		const s = await setup(ctx);
+		const created = await repository.create(
+			{
+				client_name: "Cliente",
+				day_key: "2026-06-21",
+				time_slot: "10:00",
+				services: [{ id: s.service.id, quantity: 1 }],
+				products: [{ id: s.product.id, quantity: 1 }],
+			},
+			s.scope,
+		);
+		t.equal(await stock(s.product.id), 4);
+
+		const updated = await repository.update(created.id, { status: "paid", products: [] }, { barbeariaId: s.shop.id, userId: s.owner.id });
+
+		t.equal(updated.id, created.id);
+		t.equal(updated.status, "paid");
+		t.equal(await countOf("agendamento_produtos", created.id), 0, "produtos substituídos");
+		t.equal(await countOf("agendamento_servicos", created.id), 1, "serviços não enviados ficam intactos");
+		t.equal(await stock(s.product.id), 5, "estoque devolvido na mesma operação");
+		t.equal((await sql("SELECT status_pagamento FROM agendamentos WHERE id = $1", [created.id]))[0].status_pagamento, "pago");
+	}),
+);
+
+t.test("appointment delete uses one atomic delete", (t) =>
+	withFixtures(t, async (ctx) => {
+		const s = await setup(ctx);
+		const created = await repository.create(
+			{
+				client_name: "Cliente",
+				day_key: "2026-06-21",
+				time_slot: "10:00",
+				services: [{ id: s.service.id, quantity: 1 }],
+				products: [{ id: s.product.id, quantity: 1 }],
+			},
+			s.scope,
+		);
+
+		t.equal(await repository.remove(created.id, { barbeariaId: s.shop.id }), true);
+
+		t.same(await sql("SELECT id FROM agendamentos WHERE id = $1", [created.id]), []);
+		t.equal(await countOf("agendamento_servicos", created.id), 0);
+		t.equal(await countOf("agendamento_produtos", created.id), 0);
+		t.equal(await stock(s.product.id), 5, "estoque devolvido");
+	}),
+);

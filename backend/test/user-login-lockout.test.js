@@ -1,201 +1,114 @@
 const t = require("tap");
-const bcrypt = require("bcryptjs");
-const { verifyCredentials } = require("../src/services/authService");
+const { loadTestEnv, assertLocalOnly } = require("./support/local-guard");
+
+loadTestEnv();
+assertLocalOnly();
+
+const fx = require("./support/fixtures");
+const { sql, withFixtures } = require("./support/real-helpers");
+
+t.setTimeout(120000);
+
+// Login real pela rota; o turnstile de teste só vale com NODE_ENV=test, como nos demais testes.
+const login = (app, email, password) =>
+	app.inject({ method: "POST", url: "/auth/login", payload: { email, password, turnstileToken: "dummy-turnstile-token" } });
+
+const state = async (userId) => (await sql("SELECT tentativas_login_falhas AS n, bloqueado_ate FROM usuarios WHERE id = $1", [userId]))[0];
 
 t.test("User Identity Based Login Lockout Suite", async (t) => {
-	t.test("valid login succeeds when account is not locked", async (t) => {
-		const passwordHash = await bcrypt.hash("correctpassword", 10);
-		const userRepoPath = require.resolve("../src/repositories/authRepository");
+	t.test("valid login succeeds when account is not locked", (t) =>
+		withFixtures(t, async (ctx, app) => {
+			const user = await fx.createUser(ctx);
+			const res = await login(app, user.email, user.password);
+			t.equal(res.statusCode, 200, "User should successfully log in");
+			t.equal(JSON.parse(res.payload).user.id, user.id);
+		}),
+	);
 
-		require.cache[userRepoPath] = {
-			exports: {
-				findByEmail: async (email) => {
-					if (email === "user@example.com") {
-						return {
-							id: "u1",
-							email: "user@example.com",
-							senha_hash: passwordHash,
-							password_hash: passwordHash,
-							email_verificado_em: "2026-01-01T00:00:00Z",
-							role: "admin",
-							barbearia_id: "b1",
-							barbeiro_id: "b1",
-							tentativas_login_falhas: 0,
-							bloqueado_ate: null,
-						};
-					}
-					return null;
-				},
-				resetUserFailedLogin: async () => {},
-				recordUserFailedLogin: async () => ({ found: true, attempts: 1, locked: false }),
-			},
-		};
+	t.test("incorrect password increments failed counter and returns 401 without enumerating user", (t) =>
+		withFixtures(t, async (ctx, app) => {
+			const user = await fx.createUser(ctx);
+			await sql("UPDATE usuarios SET tentativas_login_falhas = 2 WHERE id = $1", [user.id]);
 
-		const user = await verifyCredentials("user@example.com", "correctpassword");
-		t.ok(user, "User should successfully log in");
-		t.equal(user.id, "u1");
-	});
+			const res = await login(app, user.email, "wrongpassword");
 
-	t.test("incorrect password increments failed counter and returns null without enumerating user", async (t) => {
-		const passwordHash = await bcrypt.hash("correctpassword", 10);
-		let recordCalled = false;
+			t.equal(res.statusCode, 401);
+			t.equal((await state(user.id)).n, 3, "contador de falhas foi incrementado");
+		}),
+	);
 
-		const userRepoPath = require.resolve("../src/repositories/authRepository");
-		require.cache[userRepoPath] = {
-			exports: {
-				findByEmail: async () => ({
-					id: "u1",
-					email: "user@example.com",
-					senha_hash: passwordHash,
-					password_hash: passwordHash,
-					email_verificado_em: "2026-01-01T00:00:00Z",
-					tentativas_login_falhas: 2,
-					bloqueado_ate: null,
-				}),
-				recordUserFailedLogin: async (email) => {
-					recordCalled = true;
-					t.equal(email, "user@example.com");
-					return { found: true, attempts: 3, locked: false };
-				},
-				resetUserFailedLogin: async () => {},
-			},
-		};
+	t.test("locks account on 5th consecutive failed attempt and answers HTTP 429", (t) =>
+		withFixtures(t, async (ctx, app) => {
+			const user = await fx.createUser(ctx);
+			for (let i = 1; i <= 4; i++) {
+				t.equal((await login(app, user.email, "wrongpassword")).statusCode, 401, `falha ${i} ainda é 401`);
+			}
 
-		const result = await verifyCredentials("user@example.com", "wrongpassword");
-		t.equal(result, null);
-		t.ok(recordCalled, "recordUserFailedLogin should have been called");
-	});
+			const res = await login(app, user.email, "wrongpassword");
 
-	t.test("locks account on 5th consecutive failed attempt and throws HTTP 429", async (t) => {
-		const passwordHash = await bcrypt.hash("correctpassword", 10);
+			t.equal(res.statusCode, 429);
+			const body = JSON.parse(res.payload);
+			t.equal(body.code, "ACCOUNT_LOCKED");
+			t.ok(body.error.includes("bloqueada"));
+			const { n, bloqueado_ate } = await state(user.id);
+			t.equal(n, 5);
+			const minutes = (new Date(bloqueado_ate).getTime() - Date.now()) / 60000;
+			t.ok(minutes > 14 && minutes <= 15, "bloqueio de 15 minutos gravado no banco");
+		}),
+	);
 
-		const userRepoPath = require.resolve("../src/repositories/authRepository");
-		require.cache[userRepoPath] = {
-			exports: {
-				findByEmail: async () => ({
-					id: "u1",
-					email: "user@example.com",
-					senha_hash: passwordHash,
-					password_hash: passwordHash,
-					email_verificado_em: "2026-01-01T00:00:00Z",
-					tentativas_login_falhas: 4,
-					bloqueado_ate: null,
-				}),
-				recordUserFailedLogin: async () => ({
-					found: true,
-					attempts: 5,
-					locked: true,
-					locked_until: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
-				}),
-				resetUserFailedLogin: async () => {},
-			},
-		};
+	t.test("blocks login immediately if account is currently locked", (t) =>
+		withFixtures(t, async (ctx, app) => {
+			const user = await fx.createUser(ctx);
+			await sql("UPDATE usuarios SET tentativas_login_falhas = 5, bloqueado_ate = now() + interval '10 minutes' WHERE id = $1", [user.id]);
 
-		try {
-			await verifyCredentials("user@example.com", "wrongpassword");
-			t.fail("Should have thrown ACCOUNT_LOCKED error");
-		} catch (err) {
-			t.equal(err.status, 429);
-			t.equal(err.code, "ACCOUNT_LOCKED");
-			t.ok(err.message.includes("bloqueada"));
-		}
-	});
+			const res = await login(app, user.email, "anypassword");
 
-	t.test("blocks login immediately if account is currently locked", async (t) => {
-		const futureLock = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+			t.equal(res.statusCode, 429);
+			t.equal(JSON.parse(res.payload).code, "ACCOUNT_LOCKED");
+			const blocked = await login(app, user.email, user.password);
+			t.equal(blocked.statusCode, 429, "nem a senha correta entra durante o bloqueio");
+		}),
+	);
 
-		const userRepoPath = require.resolve("../src/repositories/authRepository");
-		require.cache[userRepoPath] = {
-			exports: {
-				findByEmail: async () => ({
-					id: "u1",
-					email: "locked@example.com",
-					senha_hash: "hash",
-					password_hash: "hash",
-					tentativas_login_falhas: 5,
-					bloqueado_ate: futureLock,
-				}),
-			},
-		};
+	t.test("resets failed counter on successful login after previous failed attempts", (t) =>
+		withFixtures(t, async (ctx, app) => {
+			const user = await fx.createUser(ctx);
+			await sql("UPDATE usuarios SET tentativas_login_falhas = 3 WHERE id = $1", [user.id]);
 
-		try {
-			await verifyCredentials("locked@example.com", "anypassword");
-			t.fail("Should have blocked locked account");
-		} catch (err) {
-			t.equal(err.status, 429);
-			t.equal(err.code, "ACCOUNT_LOCKED");
-		}
-	});
+			const res = await login(app, user.email, user.password);
 
-	t.test("resets failed counter on successful login after previous failed attempts", async (t) => {
-		const passwordHash = await bcrypt.hash("correctpassword", 10);
-		let resetCalled = false;
+			t.equal(res.statusCode, 200);
+			t.equal((await state(user.id)).n, 0, "contador zerado no login com sucesso");
+		}),
+	);
 
-		const userRepoPath = require.resolve("../src/repositories/authRepository");
-		require.cache[userRepoPath] = {
-			exports: {
-				findByEmail: async () => ({
-					id: "u1",
-					email: "user@example.com",
-					senha_hash: passwordHash,
-					password_hash: passwordHash,
-					email_verificado_em: "2026-01-01T00:00:00Z",
-					tentativas_login_falhas: 3,
-					bloqueado_ate: null,
-				}),
-				resetUserFailedLogin: async (userId) => {
-					resetCalled = true;
-					t.equal(userId, "u1");
-				},
-				recordUserFailedLogin: async () => ({}),
-			},
-		};
+	t.test("allows login after 15-minute lockout period expires", (t) =>
+		withFixtures(t, async (ctx, app) => {
+			const user = await fx.createUser(ctx);
+			// Sem simular relógio: o bloqueio vencido é gravado direto no banco.
+			await sql("UPDATE usuarios SET tentativas_login_falhas = 5, bloqueado_ate = now() - interval '1 minute' WHERE id = $1", [user.id]);
 
-		const user = await verifyCredentials("user@example.com", "correctpassword");
-		t.ok(user);
-		t.ok(resetCalled, "resetUserFailedLogin should be called on successful login");
-	});
+			const res = await login(app, user.email, user.password);
 
-	t.test("allows login after 15-minute lockout period expires", async (t) => {
-		const passwordHash = await bcrypt.hash("correctpassword", 10);
-		const expiredLock = new Date(Date.now() - 60 * 1000).toISOString();
-		let resetCalled = false;
+			t.equal(res.statusCode, 200, "User should be able to log in after lockout expiration");
+			const { n, bloqueado_ate } = await state(user.id);
+			t.equal(n, 0);
+			t.equal(bloqueado_ate, null);
+		}),
+	);
 
-		const userRepoPath = require.resolve("../src/repositories/authRepository");
-		require.cache[userRepoPath] = {
-			exports: {
-				findByEmail: async () => ({
-					id: "u1",
-					email: "expired@example.com",
-					senha_hash: passwordHash,
-					password_hash: passwordHash,
-					email_verificado_em: "2026-01-01T00:00:00Z",
-					tentativas_login_falhas: 5,
-					bloqueado_ate: expiredLock,
-				}),
-				resetUserFailedLogin: async () => {
-					resetCalled = true;
-				},
-				recordUserFailedLogin: async () => ({}),
-			},
-		};
+	t.test("non-existent email answers 401 without enumerating user existence", (t) =>
+		withFixtures(t, async (ctx, app) => {
+			const known = await fx.createUser(ctx);
+			const ghost = `fx-${ctx.runId}-ghost@fixtures.invalid`;
 
-		const user = await verifyCredentials("expired@example.com", "correctpassword");
-		t.ok(user, "User should be able to log in after lockout expiration");
-		t.ok(resetCalled);
-	});
+			const res = await login(app, ghost, "password");
+			const wrongPassword = await login(app, known.email, "password");
 
-	t.test("non-existent email returns null without enumerating user existence", async (t) => {
-		const userRepoPath = require.resolve("../src/repositories/authRepository");
-		require.cache[userRepoPath] = {
-			exports: {
-				findByEmail: async () => null,
-				recordUserFailedLogin: async () => ({}),
-				resetUserFailedLogin: async () => {},
-			},
-		};
-
-		const result = await verifyCredentials("nonexistent@example.com", "password");
-		t.equal(result, null);
-	});
+			t.equal(res.statusCode, 401);
+			t.equal(res.payload, wrongPassword.payload, "mesma resposta de senha errada");
+			t.same(await sql("SELECT id FROM usuarios WHERE email = $1", [ghost]), [], "nenhum usuário foi criado");
+		}),
+	);
 });
