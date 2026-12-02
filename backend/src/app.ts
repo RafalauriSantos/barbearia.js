@@ -102,6 +102,8 @@ export async function buildApp() {
 
 	await app.register(cors, {
 		origin: allowedOrigin,
+		// O front end usa PUT, PATCH e DELETE; sem eles o navegador bloqueia as chamadas.
+		methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
 	});
 
 	app.addHook("onSend", async (request, reply) => {
