@@ -32,17 +32,10 @@ import {
 	measureStartupMetric,
 } from "@/lib/startupMetrics";
 import { useNavigate } from "react-router-dom";
-const SLOT_START_MINUTES = 9 * 60;
-const SLOT_END_MINUTES = 20 * 60;
-const SLOT_STEP_MINUTES = 30;
-const AVATAR_COLORS = [
-	"#0f766e",
-	"#1e3a8a",
-	"#7f1d1d",
-	"#155e75",
-	"#4c1d95",
-	"#0f172a",
-];
+import { formatFiadoLabel, getAppointmentSummary } from "@/lib/agenda/atendimento";
+import { getAvatarColor, getInitials, isOwnBarber } from "@/lib/agenda/barbeiros";
+import { getDefaultTimeSlot } from "@/lib/agenda/horario";
+import { scheduleIdleTask } from "@/lib/agenda/ociosidade";
 const EMPTY_SUMMARY = {
 	totalReceived: 0,
 	totalClients: 0,
@@ -54,90 +47,6 @@ const EMPTY_SUMMARY = {
 	overdue: 0,
 };
 
-function scheduleIdleTask(callback: () => void) {
-	if (typeof window !== "undefined" && "requestIdleCallback" in window) {
-		const id = (window as any).requestIdleCallback(callback, { timeout: 1500 });
-		return () => (window as any).cancelIdleCallback?.(id);
-	}
-	const id = setTimeout(callback, 0);
-	return () => clearTimeout(id);
-}
-
-function toTimeLabel(totalMinutes: number): string {
-	const hours = Math.floor(totalMinutes / 60);
-	const minutes = totalMinutes % 60;
-	return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
-}
-
-function formatFiadoLabel(prazoDate?: string | null): string {
-	if (!prazoDate) return "";
-	const prazo = new Date(prazoDate + "T12:00:00");
-	const day = prazo.getDate();
-	const month = prazo.getMonth() + 1;
-	return `${day}/${month}`;
-}
-
-function getAppointmentSummary(appointment: any): string {
-	const services =
-		Array.isArray(appointment.services) ? appointment.services : [];
-	const products =
-		Array.isArray(appointment.products) ? appointment.products : [];
-	const serviceNames = services.map((item: any) => item.name).filter(Boolean);
-	const productNames = products
-		.map((item: any) =>
-			item.quantity > 1 ? `${item.quantity}x ${item.name}` : item.name,
-		)
-		.filter(Boolean);
-	const names = [...serviceNames, ...productNames].filter(Boolean);
-	if (names.length > 0) return names.join(", ");
-	return appointment.service_name || "Atendimento";
-}
-
-function getInitials(name?: string | null): string {
-	const trimmed = String(name || "").trim();
-	if (!trimmed) return "?";
-	const parts = trimmed.split(/\s+/).filter(Boolean);
-	if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-	return `${parts[0][0] || ""}${parts[parts.length - 1][0] || ""}`.toUpperCase();
-}
-
-function getAvatarColor(index: number): string {
-	return AVATAR_COLORS[index % AVATAR_COLORS.length];
-}
-
-function normalizeText(value?: string | null): string {
-	return String(value || "")
-		.trim()
-		.toLowerCase();
-}
-
-function isOwnBarber(barber?: any, user?: any): boolean {
-	if (!barber || !user) return false;
-
-	if (user.barbeiro_id && barber.id === user.barbeiro_id) return true;
-	if (user.id && barber.usuario_id === user.id) return true;
-	if (user.id && barber.id === user.id) return true;
-
-	const barberEmail = normalizeText(barber.email);
-	const userEmail = normalizeText(user.email);
-	if (barberEmail && userEmail && barberEmail === userEmail) return true;
-
-	const barberName = normalizeText(barber.name || barber.nome);
-	const userName = normalizeText(user.nome || user.name);
-	return Boolean(barberName && userName && barberName === userName);
-}
-
-function getDefaultTimeSlot() {
-	const now = new Date();
-	const nowMinutes = now.getHours() * 60 + now.getMinutes();
-	const roundedMinutes =
-		Math.ceil(nowMinutes / SLOT_STEP_MINUTES) * SLOT_STEP_MINUTES;
-	const clampedMinutes = Math.min(
-		Math.max(roundedMinutes, SLOT_START_MINUTES),
-		SLOT_END_MINUTES,
-	);
-	return toTimeLabel(clampedMinutes);
-}
 function PaymentQuickSheet({
 	appointment,
 	methods,

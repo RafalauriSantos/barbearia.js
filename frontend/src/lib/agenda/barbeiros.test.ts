@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import { getAvatarColor, getInitials, isOwnBarber } from "./barbeiros";
+
+describe("getInitials", () => {
+	it("retorna ? para vazio", () => {
+		expect(getInitials()).toBe("?");
+		expect(getInitials(null)).toBe("?");
+		expect(getInitials("   ")).toBe("?");
+	});
+
+	it("usa duas letras de um nome so", () => {
+		expect(getInitials("rafael")).toBe("RA");
+	});
+
+	it("usa primeira e ultima inicial", () => {
+		expect(getInitials("  Joao  da Silva ")).toBe("JS");
+	});
+});
+
+describe("getAvatarColor", () => {
+	it("cicla pelas 6 cores", () => {
+		expect(getAvatarColor(0)).toBe("#0f766e");
+		expect(getAvatarColor(5)).toBe("#0f172a");
+		expect(getAvatarColor(6)).toBe(getAvatarColor(0));
+	});
+});
+
+describe("isOwnBarber", () => {
+	it("e falso sem barbeiro ou sem usuario", () => {
+		expect(isOwnBarber(undefined, { id: "1" })).toBe(false);
+		expect(isOwnBarber({ id: "1" }, undefined)).toBe(false);
+	});
+
+	it("reconhece por barbeiro_id, usuario_id e id", () => {
+		expect(isOwnBarber({ id: "b1" }, { barbeiro_id: "b1" })).toBe(true);
+		expect(isOwnBarber({ id: "b1", usuario_id: "u1" }, { id: "u1" })).toBe(true);
+		expect(isOwnBarber({ id: "u1" }, { id: "u1" })).toBe(true);
+	});
+
+	it("reconhece por e-mail sem diferenciar caixa nem espacos", () => {
+		expect(
+			isOwnBarber({ id: "b1", email: " A@x.com " }, { id: "u2", email: "a@X.com" }),
+		).toBe(true);
+	});
+
+	it("reconhece por nome (name ou nome)", () => {
+		expect(isOwnBarber({ id: "b1", nome: "Ana Paula" }, { id: "u2", name: "ana paula" })).toBe(true);
+	});
+
+	it("e falso para outro barbeiro", () => {
+		expect(
+			isOwnBarber(
+				{ id: "b2", usuario_id: "u9", email: "b@x.com", name: "Beto" },
+				{ id: "u1", barbeiro_id: "b1", email: "a@x.com", nome: "Ana" },
+			),
+		).toBe(false);
+	});
+
+	it("nao casa quando e-mail e nome estao vazios", () => {
+		expect(isOwnBarber({ id: "b2" }, { id: "u1" })).toBe(false);
+	});
+});
