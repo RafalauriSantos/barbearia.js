@@ -1,15 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-// Fluxo real de conta: CRIA uma conta no banco de produção e faz login.
-// Só roda com autorização explícita:
-//   E2E_ALLOW_WRITES=1 E2E_TEST_EMAIL=... E2E_TEST_PASSWORD=...
+// ATENÇÃO: acessa PRODUÇÃO e CRIA uma conta real. Roda só por `npm run test:prod:write`, que exige
+// ALLOW_PROD_TESTS=1, E2E_ALLOW_WRITES=1, E2E_TEST_EMAIL e E2E_TEST_PASSWORD (conferidos por scripts/prod-guard.js).
 const email = process.env.E2E_TEST_EMAIL;
 const password = process.env.E2E_TEST_PASSWORD;
-const allowed = process.env.E2E_ALLOW_WRITES === "1" && email && password;
 
 test.describe("fluxo de conta (cria dados reais)", () => {
-	test.skip(!allowed, "Defina E2E_ALLOW_WRITES=1, E2E_TEST_EMAIL e E2E_TEST_PASSWORD.");
-
 	test("cadastro cria a conta e o login entra no sistema", async ({ page }) => {
 		await page.goto("/login");
 		await page.getByRole("button", { name: "Criar acesso" }).click();

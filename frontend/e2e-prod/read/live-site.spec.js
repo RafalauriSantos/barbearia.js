@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 const API_URL = process.env.LIVE_API_URL || "https://barbearia-workers.mynder.workers.dev";
 const OFFLINE_TEXT = "Sem conexao com a internet";
 
+// ATENÇÃO: estes testes acessam PRODUÇÃO. Rodam só por `npm run test:prod:read` (exige ALLOW_PROD_TESTS=1).
 // Testes de leitura: não criam conta, não enviam e-mail e não gravam dados.
 
 test("API responde e o banco está ativo", async ({ request }) => {
@@ -39,18 +40,4 @@ test("tela de redefinição de senha mostra o desafio antibot para o usuário", 
 	const container = page.locator('[data-testid="turnstile-container"]');
 	await expect(container).toBeVisible();
 	await expect.poll(async () => (await container.boundingBox())?.height ?? 0, { timeout: 30000 }).toBeGreaterThan(40);
-});
-
-// Teste que ENVIA e-mail real: só roda se você autorizar com as variáveis abaixo.
-// E2E_ALLOW_WRITES=1 E2E_TEST_EMAIL=seu-email-de-teste@exemplo.com
-const allowWrites = process.env.E2E_ALLOW_WRITES === "1" && process.env.E2E_TEST_EMAIL;
-
-test("pedido de código de redefinição envia e-mail (só com autorização)", async ({ page }) => {
-	test.skip(!allowWrites, "Defina E2E_ALLOW_WRITES=1 e E2E_TEST_EMAIL para rodar este teste.");
-
-	await page.goto("/forgot-password");
-	await page.locator('input[type="email"]').fill(process.env.E2E_TEST_EMAIL);
-	await page.getByRole("button", { name: "Enviar codigo" }).click();
-
-	await expect(page.getByText("Enviamos um codigo de 6 digitos para seu email.")).toBeVisible();
 });
