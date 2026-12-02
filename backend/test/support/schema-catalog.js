@@ -13,7 +13,7 @@ const QUERIES = {
 	indexes: `SELECT indexdef AS v FROM pg_indexes
 		WHERE schemaname = 'public' AND tablename NOT LIKE 'knex\\_%'`,
 	functions: `SELECT p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ') secdef='
-			|| p.prosecdef || ' md5=' || md5(p.prosrc) AS v
+			|| p.prosecdef || ' md5=' || md5(replace(p.prosrc, chr(13), '')) AS v
 		FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
 		WHERE n.nspname = 'public'
 			AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')`,

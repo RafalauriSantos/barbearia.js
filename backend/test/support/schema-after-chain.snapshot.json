@@ -458,7 +458,7 @@
 		"registrar_falha_login_usuario(p_email character varying, p_max_attempts integer, p_lockout_seconds integer) secdef=true md5=bb69342d029ac50108fc569b1cb7bf6a",
 		"resetar_falhas_login_usuario(p_user_id uuid) secdef=true md5=ac536360153be5d6b0dd2873c2982297",
 		"salvar_agendamento_atomico(p_agendamento jsonb, p_servicos jsonb, p_produtos jsonb, p_usuario_id uuid) secdef=false md5=f4b0cb1537c1a8f5351967eb53178e95",
-		"set_atualizado_em() secdef=false md5=9eb0996170cf5ef76671091a28619caa"
+		"set_atualizado_em() secdef=false md5=5fd8641729593dd5416a8e0d5adbb4a6"
 	],
 	"triggers": [
 		"CREATE TRIGGER trg_agendamentos_atualizado_em BEFORE UPDATE ON public.agendamentos FOR EACH ROW EXECUTE FUNCTION set_atualizado_em()",
