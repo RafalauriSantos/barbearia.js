@@ -1,0 +1,48 @@
+const t = require("tap");
+const { loadTestEnv, assertLocalOnly } = require("./support/local-guard");
+
+loadTestEnv();
+assertLocalOnly();
+
+const fx = require("./support/fixtures");
+
+t.setTimeout(120000);
+
+t.test("fixtures reais: login, papéis e resíduo zero", async (t) => {
+	const before = await fx.countAllTables();
+	const ctx = fx.createFixtureContext();
+	const app = await fx.buildTestApp();
+	try {
+		const owner = await fx.createUser(ctx, { nome: "Dono Fixture" });
+		const shop = await fx.createShop(ctx, { ownerId: owner.id });
+		const barberUser = await fx.createUser(ctx, { nome: "Barbeiro Fixture" });
+		await fx.createBarber(ctx, { shopId: shop.id, userId: barberUser.id });
+
+		const ownerAuth = await fx.loginAs(app, owner);
+		const me = await app.inject({ method: "GET", url: "/auth/me", headers: ownerAuth });
+		t.equal(me.statusCode, 200);
+		t.equal(JSON.parse(me.payload).role, "admin");
+		t.equal(JSON.parse(me.payload).barbearia_id, shop.id);
+
+		const barberAuth = await fx.loginAs(app, barberUser);
+		const barberMe = await app.inject({ method: "GET", url: "/auth/me", headers: barberAuth });
+		t.equal(JSON.parse(barberMe.payload).role, "barbeiro");
+
+		const forbidden = await app.inject({
+			method: "POST",
+			url: "/services",
+			headers: barberAuth,
+			payload: { nome: "Corte", preco: 30, duracao_minutos: 30 },
+		});
+		t.equal(forbidden.statusCode, 403);
+		t.equal(JSON.parse(forbidden.payload).error, "Forbidden: insufficient permissions");
+
+		const unverified = await fx.createUser(ctx, { verified: false });
+		await t.rejects(fx.loginAs(app, unverified), /403/, "e-mail não verificado não entra");
+	} finally {
+		await app.close();
+		await fx.cleanup(ctx);
+	}
+	await fx.assertNoResidue(ctx);
+	t.same(await fx.countAllTables(), before, "contagem de linhas igual antes e depois");
+});

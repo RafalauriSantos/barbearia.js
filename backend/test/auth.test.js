@@ -5,7 +5,7 @@ process.env.SUPABASE_URL = process.env.SUPABASE_URL || "http://localhost";
 process.env.SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || "anon";
 const crypto = require("crypto");
 const jwtSecret = process.env.JWT_SECRET || "development-only-secret-change-before-production";
-const correctHash = crypto.createHash("sha256").update("123456." + jwtSecret).digest("hex");
+const correctHash = crypto.pbkdf2Sync("123456", jwtSecret, 10000, 32, "sha256").toString("hex");
 
 t.test("POST /auth/register creates a user", async (t) => {
 	const repoPath = require.resolve("../src/repositories/authRepository");

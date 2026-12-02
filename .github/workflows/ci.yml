@@ -74,12 +74,9 @@ jobs:
           # Os passos seguintes (validation gate, npm test) precisam dessas variáveis no ambiente.
           cat backend/.env.test >> "$GITHUB_ENV"
 
-      - name: Aplicar migrações no banco de teste
+      - name: Aplicar migrações no banco de teste (trava de banco local, concede service_role, espera o PostgREST)
         working-directory: backend
-        shell: bash
-        run: |
-          set -a; . ./.env.test; set +a
-          npx tsx node_modules/knex/bin/cli.js migrate:latest --knexfile knexfile.js
+        run: npm run db:test:migrate
 
       - name: Run validation gate
         shell: pwsh
