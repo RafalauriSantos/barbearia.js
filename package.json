@@ -24,7 +24,7 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.105.1",
     "bcryptjs": "^2.4.3",
-    "hono": "^4.0.0",
+    "hono": "^4.13.26",
     "jsonwebtoken": "^9.0.3",
     "worker-password-auth": "^1.0.0",
     "zod": "^4.4.3"
