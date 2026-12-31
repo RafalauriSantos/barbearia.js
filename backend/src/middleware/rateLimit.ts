@@ -1,6 +1,13 @@
+const { env } = require("../config/env");
+
 const hits = new Map<string, { count: number; resetTime: number }>();
 
 export function rateLimit(request: any, reply: any, done?: () => void) {
+	// Mesma regra do allowList do @fastify/rate-limit em app.ts: em teste não limita (a suíte de navegador faz mais de 100 chamadas de auth a partir do mesmo IP).
+	if (env.NODE_ENV === "test") {
+		if (typeof done === "function") done();
+		return;
+	}
 	const ip = request.ip || request.headers?.["x-forwarded-for"] || "127.0.0.1";
 	const now = Date.now();
 	const windowMs = 15 * 60 * 1000;

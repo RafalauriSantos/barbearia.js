@@ -19,7 +19,7 @@ export function dayKey(offset = 0) {
 	return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-async function sql(text, params = []) {
+export async function sql(text, params = []) {
 	loadTestEnv();
 	assertLocalOnly();
 	const client = new Client({ connectionString: process.env.DATABASE_URL, ssl: false });
@@ -122,6 +122,45 @@ export async function createLonelyUser() {
 		async cleanup() {
 			await fixtures.cleanup(ctx);
 			await fixtures.assertNoResidue(ctx);
+		},
+	};
+}
+
+// Usuário real ainda sem e-mail confirmado (não entra no app até confirmar o código).
+export async function createUnverifiedUser() {
+	loadTestEnv();
+	assertLocalOnly();
+	const ctx = fixtures.createFixtureContext();
+	const user = await fixtures.createUser(ctx, { verified: false });
+	return {
+		ctx,
+		user,
+		async cleanup() {
+			await fixtures.cleanup(ctx);
+			await fixtures.assertNoResidue(ctx);
+		},
+	};
+}
+
+// Cadastro feito pela própria tela: o usuário só passa a existir depois. Apaga o que o cadastro criou
+// (usuário, barbearia, códigos e as linhas de limite de cadastro por IP) e confere que nada sobrou.
+export async function createSignup() {
+	loadTestEnv();
+	assertLocalOnly();
+	const ctx = fixtures.createFixtureContext();
+	const email = `fx-${ctx.runId}-1@fixtures.invalid`;
+	const [{ startedAt, logs }] = await sql("SELECT now() AS \"startedAt\", (SELECT count(*)::int FROM registration_logs) AS logs");
+	return {
+		ctx,
+		email,
+		password: "SenhaTeste123",
+		async cleanup() {
+			ctx.users.push(...(await sql("SELECT id FROM usuarios WHERE email = $1", [email])).map((r) => r.id));
+			await sql("DELETE FROM registration_logs WHERE criado_em >= $1", [startedAt]);
+			await fixtures.cleanup(ctx);
+			await fixtures.assertNoResidue(ctx);
+			const [after] = await sql("SELECT count(*)::int AS n FROM registration_logs");
+			if (after.n !== logs) throw new Error(`Resíduo em registration_logs: ${after.n} (antes: ${logs})`);
 		},
 	};
 }

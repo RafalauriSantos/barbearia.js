@@ -42,5 +42,13 @@ export default defineConfig({
 			timeout: 120000,
 			env: { VITE_API_URL: apiUrl, VITE_TURNSTILE_SITE_KEY: "", VITE_SENTRY_DSN: "" },
 		},
+		{
+			// Mesmo front end, mas com a API apontada para uma porta sem ninguém ouvindo: falha de rede real (autenticacao.spec.js).
+			command: "node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5174",
+			url: "http://127.0.0.1:5174",
+			reuseExistingServer: false,
+			timeout: 120000,
+			env: { VITE_API_URL: "http://127.0.0.1:4999", VITE_TURNSTILE_SITE_KEY: "", VITE_SENTRY_DSN: "" },
+		},
 	],
 });
