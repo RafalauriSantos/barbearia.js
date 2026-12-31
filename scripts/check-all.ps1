@@ -126,7 +126,7 @@ if ($pathsOk) {
 	Invoke-Check -Name "Frontend unit tests" -WorkingDirectory $FrontendDir -FilePath $npmCommand.Source -Arguments @("test")
 
 	if (-not $SkipE2E) {
-		Invoke-Check -Name "Frontend E2E real browser tests (Playwright Chromium & Mobile)" -WorkingDirectory $FrontendDir -FilePath $npxCommand.Source -Arguments @("playwright", "test")
+		Invoke-Check -Name "Frontend E2E real browser tests (Playwright, backend e Supabase locais)" -WorkingDirectory $FrontendDir -FilePath $npmCommand.Source -Arguments @("run", "test:e2e:local")
 	}
 
 	if (-not $SkipBuild) {

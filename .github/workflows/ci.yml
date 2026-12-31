@@ -82,7 +82,7 @@ jobs:
         shell: pwsh
         env:
           NODE_OPTIONS: "--no-warnings"
-        run: ./scripts/check-all.ps1
+        run: ./scripts/check-all.ps1 -SkipE2E
 
       - name: Suíte de navegador local da Agenda (backend e Supabase locais)
         working-directory: frontend
