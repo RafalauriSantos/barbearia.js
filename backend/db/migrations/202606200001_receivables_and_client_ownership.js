@@ -1,34 +1,34 @@
 exports.up = async function (knex) {
 	await knex.raw(`
 		ALTER TABLE public.clientes
-			ADD COLUMN IF NOT EXISTS barbeiro_id uuid REFERENCES public.barbeiros(id) ON DELETE SET NULL;
+			ADD COLUMN IF NOT EXISTS profissional_id uuid REFERENCES public.profissionais(id) ON DELETE SET NULL;
 		ALTER TABLE public.lista_espera
-			ADD COLUMN IF NOT EXISTS barbeiro_id uuid REFERENCES public.barbeiros(id) ON DELETE SET NULL;
+			ADD COLUMN IF NOT EXISTS profissional_id uuid REFERENCES public.profissionais(id) ON DELETE SET NULL;
 		ALTER TABLE public.agendamentos
 			ADD COLUMN IF NOT EXISTS cliente_id uuid REFERENCES public.clientes(id) ON DELETE SET NULL,
 			ADD COLUMN IF NOT EXISTS data_pagamento date;
 
 		UPDATE public.clientes AS cliente
-		SET barbeiro_id = (
-			SELECT barbeiro.id
-			FROM public.barbeiros AS barbeiro
-			JOIN public.barbearias AS barbearia ON barbearia.id = cliente.barbearia_id
-			WHERE barbeiro.barbearia_id = cliente.barbearia_id AND barbeiro.ativo = true
-			ORDER BY (barbeiro.usuario_id = barbearia.usuario_dono_id) DESC, barbeiro.criado_em ASC
+		SET profissional_id = (
+			SELECT profissional.id
+			FROM public.profissionais AS profissional
+			JOIN public.negocios AS negocio ON negocio.id = cliente.negocio_id
+			WHERE profissional.negocio_id = cliente.negocio_id AND profissional.ativo = true
+			ORDER BY (profissional.usuario_id = negocio.usuario_dono_id) DESC, profissional.criado_em ASC
 			LIMIT 1
 		)
-		WHERE cliente.barbeiro_id IS NULL;
+		WHERE cliente.profissional_id IS NULL;
 
 		UPDATE public.lista_espera AS espera
-		SET barbeiro_id = (
-			SELECT barbeiro.id
-			FROM public.barbeiros AS barbeiro
-			JOIN public.barbearias AS barbearia ON barbearia.id = espera.barbearia_id
-			WHERE barbeiro.barbearia_id = espera.barbearia_id AND barbeiro.ativo = true
-			ORDER BY (barbeiro.usuario_id = barbearia.usuario_dono_id) DESC, barbeiro.criado_em ASC
+		SET profissional_id = (
+			SELECT profissional.id
+			FROM public.profissionais AS profissional
+			JOIN public.negocios AS negocio ON negocio.id = espera.negocio_id
+			WHERE profissional.negocio_id = espera.negocio_id AND profissional.ativo = true
+			ORDER BY (profissional.usuario_id = negocio.usuario_dono_id) DESC, profissional.criado_em ASC
 			LIMIT 1
 		)
-		WHERE espera.barbeiro_id IS NULL;
+		WHERE espera.profissional_id IS NULL;
 
 		UPDATE public.agendamentos
 		SET data_pagamento = data
@@ -36,8 +36,8 @@ exports.up = async function (knex) {
 
 		CREATE TABLE IF NOT EXISTS public.contas_receber (
 			id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-			barbearia_id uuid NOT NULL REFERENCES public.barbearias(id) ON DELETE CASCADE,
-			barbeiro_id uuid REFERENCES public.barbeiros(id) ON DELETE SET NULL,
+			negocio_id uuid NOT NULL REFERENCES public.negocios(id) ON DELETE CASCADE,
+			profissional_id uuid REFERENCES public.profissionais(id) ON DELETE SET NULL,
 			cliente_id uuid REFERENCES public.clientes(id) ON DELETE SET NULL,
 			agendamento_id uuid REFERENCES public.agendamentos(id) ON DELETE CASCADE,
 			nome_cliente varchar NOT NULL,
@@ -61,24 +61,24 @@ exports.up = async function (knex) {
 		CREATE UNIQUE INDEX IF NOT EXISTS idx_contas_receber_agendamento_unique
 			ON public.contas_receber(agendamento_id);
 		CREATE INDEX IF NOT EXISTS idx_contas_receber_loja_status_data
-			ON public.contas_receber(barbearia_id, status, data_divida DESC);
-		CREATE INDEX IF NOT EXISTS idx_contas_receber_barbeiro_status
-			ON public.contas_receber(barbeiro_id, status);
-		CREATE INDEX IF NOT EXISTS idx_clientes_barbeiro_ativo
-			ON public.clientes(barbeiro_id, ativo);
-		CREATE INDEX IF NOT EXISTS idx_lista_espera_barbeiro_status
-			ON public.lista_espera(barbeiro_id, status);
+			ON public.contas_receber(negocio_id, status, data_divida DESC);
+		CREATE INDEX IF NOT EXISTS idx_contas_receber_profissional_status
+			ON public.contas_receber(profissional_id, status);
+		CREATE INDEX IF NOT EXISTS idx_clientes_profissional_ativo
+			ON public.clientes(profissional_id, ativo);
+		CREATE INDEX IF NOT EXISTS idx_lista_espera_profissional_status
+			ON public.lista_espera(profissional_id, status);
 		CREATE INDEX IF NOT EXISTS idx_agendamentos_cliente
 			ON public.agendamentos(cliente_id);
 		CREATE INDEX IF NOT EXISTS idx_agendamentos_pagamento_data
-			ON public.agendamentos(barbearia_id, data_pagamento);
+			ON public.agendamentos(negocio_id, data_pagamento);
 
 		INSERT INTO public.contas_receber (
-			barbearia_id, barbeiro_id, cliente_id, agendamento_id, nome_cliente,
+			negocio_id, profissional_id, cliente_id, agendamento_id, nome_cliente,
 			descricao, observacoes, valor, data_divida, hora_divida, vencimento_em, status
 		)
 		SELECT
-			agendamento.barbearia_id, agendamento.barbeiro_id, agendamento.cliente_id,
+			agendamento.negocio_id, agendamento.profissional_id, agendamento.cliente_id,
 			agendamento.id, agendamento.cliente_nome, 'Fiado do atendimento',
 			agendamento.observacoes,
 			COALESCE(agendamento.total, agendamento.valor_manual, 0),
@@ -105,11 +105,11 @@ exports.down = async function (knex) {
 		DROP TABLE IF EXISTS public.contas_receber;
 		DROP INDEX IF EXISTS public.idx_agendamentos_pagamento_data;
 		DROP INDEX IF EXISTS public.idx_agendamentos_cliente;
-		DROP INDEX IF EXISTS public.idx_lista_espera_barbeiro_status;
-		DROP INDEX IF EXISTS public.idx_clientes_barbeiro_ativo;
+		DROP INDEX IF EXISTS public.idx_lista_espera_profissional_status;
+		DROP INDEX IF EXISTS public.idx_clientes_profissional_ativo;
 		ALTER TABLE public.agendamentos DROP COLUMN IF EXISTS data_pagamento;
 		ALTER TABLE public.agendamentos DROP COLUMN IF EXISTS cliente_id;
-		ALTER TABLE public.lista_espera DROP COLUMN IF EXISTS barbeiro_id;
-		ALTER TABLE public.clientes DROP COLUMN IF EXISTS barbeiro_id;
+		ALTER TABLE public.lista_espera DROP COLUMN IF EXISTS profissional_id;
+		ALTER TABLE public.clientes DROP COLUMN IF EXISTS profissional_id;
 	`);
 };

@@ -1,6 +1,6 @@
 exports.up = async function (knex) {
 	await knex.raw(`
-		ALTER TABLE public.barbearias
+		ALTER TABLE public.negocios
 			ADD COLUMN IF NOT EXISTS telefone varchar,
 			ADD COLUMN IF NOT EXISTS endereco text,
 			ADD COLUMN IF NOT EXISTS horario_abertura time,
@@ -12,19 +12,19 @@ exports.up = async function (knex) {
 		BEGIN
 			IF NOT EXISTS (
 				SELECT 1 FROM pg_constraint
-				WHERE conname = 'barbearias_duracao_atendimento_min_check'
+				WHERE conname = 'negocios_duracao_atendimento_min_check'
 			) THEN
-				ALTER TABLE public.barbearias
-					ADD CONSTRAINT barbearias_duracao_atendimento_min_check
+				ALTER TABLE public.negocios
+					ADD CONSTRAINT negocios_duracao_atendimento_min_check
 					CHECK (duracao_atendimento_min >= 5 AND duracao_atendimento_min <= 480);
 			END IF;
 
 			IF NOT EXISTS (
 				SELECT 1 FROM pg_constraint
-				WHERE conname = 'barbearias_intervalo_agenda_min_check'
+				WHERE conname = 'negocios_intervalo_agenda_min_check'
 			) THEN
-				ALTER TABLE public.barbearias
-					ADD CONSTRAINT barbearias_intervalo_agenda_min_check
+				ALTER TABLE public.negocios
+					ADD CONSTRAINT negocios_intervalo_agenda_min_check
 					CHECK (intervalo_agenda_min >= 5 AND intervalo_agenda_min <= 240);
 			END IF;
 		END $$;
@@ -33,9 +33,9 @@ exports.up = async function (knex) {
 
 exports.down = async function (knex) {
 	await knex.raw(`
-		ALTER TABLE public.barbearias
-			DROP CONSTRAINT IF EXISTS barbearias_intervalo_agenda_min_check,
-			DROP CONSTRAINT IF EXISTS barbearias_duracao_atendimento_min_check,
+		ALTER TABLE public.negocios
+			DROP CONSTRAINT IF EXISTS negocios_intervalo_agenda_min_check,
+			DROP CONSTRAINT IF EXISTS negocios_duracao_atendimento_min_check,
 			DROP COLUMN IF EXISTS intervalo_agenda_min,
 			DROP COLUMN IF EXISTS duracao_atendimento_min,
 			DROP COLUMN IF EXISTS horario_fechamento,

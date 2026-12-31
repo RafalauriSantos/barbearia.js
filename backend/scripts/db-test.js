@@ -49,14 +49,6 @@ async function check() {
 	console.log("Banco local em sincronia com as migrações.");
 }
 
-// A imagem atual do Supabase local não dá acesso a service_role em tabelas novas de public (projetos antigos dão,
-// por privilégios padrão). Sem isso a API devolve "permission denied". audit_logs fica de fora: a migração
-// 202607260002 só concede INSERT e SELECT a service_role, e o teste não pode ampliar isso.
-async function grantServiceRole(knex) {
-	const { rows } = await knex.raw("SELECT table_name AS t FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name <> 'audit_logs'");
-	for (const { t } of rows) await knex.raw(`GRANT ALL ON public."${t}" TO service_role`);
-}
-
 async function waitForPostgrest() {
 	const base = process.env.SUPABASE_URL.replace(/\/$/, "");
 	const key = process.env.SUPABASE_SERVICE_KEY;
@@ -83,7 +75,6 @@ async function migrate() {
 		const after = await countRows(knex);
 		const changed = Object.keys(after).filter((t) => before[t] !== undefined && before[t] !== after[t]);
 		console.log(changed.length === 0 ? "contagem de linhas inalterada" : `linhas mudaram em: ${changed.join(", ")}`);
-		await grantServiceRole(knex);
 		await knex.raw("NOTIFY pgrst, 'reload schema'");
 	} finally {
 		await knex.destroy();

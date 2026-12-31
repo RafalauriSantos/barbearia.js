@@ -22,7 +22,7 @@ exports.up = async function (knex) {
 
 			RETURN v_count;
 		END;
-		$$ LANGUAGE plpgsql SECURITY DEFINER;
+		$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 		-- Atomic stored procedure for registration rate limiting
 		-- Inserts a registration log and returns count within window, all in one atomic operation
@@ -44,7 +44,7 @@ exports.up = async function (knex) {
 
 			RETURN v_count;
 		END;
-		$$ LANGUAGE plpgsql SECURITY DEFINER;
+		$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 	`);
 };
 

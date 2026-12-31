@@ -41,10 +41,10 @@ async function createUser(ctx, { verified = true, password = TEST_PASSWORD, nome
 	}
 }
 
-async function createShop(ctx, { ownerId, nome = "Barbearia Fixture" }) {
+async function createShop(ctx, { ownerId, nome = "Negocio Fixture" }) {
 	const client = await connect();
 	try {
-		const { rows } = await client.query("INSERT INTO barbearias (nome, usuario_dono_id) VALUES ($1, $2) RETURNING id", [nome, ownerId]);
+		const { rows } = await client.query("INSERT INTO negocios (nome, usuario_dono_id) VALUES ($1, $2) RETURNING id", [nome, ownerId]);
 		ctx.shops.push(rows[0].id);
 		return { id: rows[0].id, ownerId };
 	} finally {
@@ -52,11 +52,11 @@ async function createShop(ctx, { ownerId, nome = "Barbearia Fixture" }) {
 	}
 }
 
-async function createBarber(ctx, { shopId, userId, nome = "Barbeiro Fixture", cargo = "barbeiro", ativo = true }) {
+async function createBarber(ctx, { shopId, userId, nome = "Profissional Fixture", cargo = "profissional", ativo = true }) {
 	const client = await connect();
 	try {
 		const { rows } = await client.query(
-			"INSERT INTO barbeiros (barbearia_id, usuario_id, nome, cargo, ativo) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+			"INSERT INTO profissionais (negocio_id, usuario_id, nome, cargo, ativo) VALUES ($1, $2, $3, $4, $5) RETURNING id",
 			[shopId, userId, nome, cargo, ativo],
 		);
 		ctx.barbers.push(rows[0].id);
@@ -105,21 +105,21 @@ async function cleanup(ctx) {
 	const like = emailPattern(ctx);
 	try {
 		await client.query("BEGIN");
-		const { rows } = await client.query("SELECT id FROM barbearias WHERE usuario_dono_id = ANY($1) OR id = ANY($2)", [users, ctx.shops]);
+		const { rows } = await client.query("SELECT id FROM negocios WHERE usuario_dono_id = ANY($1) OR id = ANY($2)", [users, ctx.shops]);
 		const shops = rows.map((r) => r.id);
 
 		await client.query(`ALTER TABLE public.audit_logs DISABLE TRIGGER ${AUDIT_TRIGGER}`);
-		await client.query("DELETE FROM audit_logs WHERE user_id = ANY($1) OR tenant_id = ANY($2) OR metadata->>'email' LIKE $3", [users, shops, like]);
+		await client.query("DELETE FROM audit_logs WHERE user_id = ANY($1) OR negocio_id = ANY($2) OR metadata->>'email' LIKE $3", [users, shops, like]);
 		await client.query(`ALTER TABLE public.audit_logs ENABLE TRIGGER ${AUDIT_TRIGGER}`);
 
 		for (const table of [
 			"agendamento_servicos", "agendamento_produtos", "contas_receber", "contas_pagar_fornecedores", "pagamentos",
-			"cliente_cortes", "lista_espera", "agendamentos", "despesas", "clientes", "convites_barbeiros", "servicos",
-			"produtos", "formas_pagamento", "barbeiros",
+			"cliente_usos", "lista_espera", "agendamentos", "despesas", "clientes", "convites_profissionais", "servicos",
+			"produtos", "formas_pagamento", "profissionais",
 		]) {
-			await client.query(`DELETE FROM ${table} WHERE barbearia_id = ANY($1)`, [shops]);
+			await client.query(`DELETE FROM ${table} WHERE negocio_id = ANY($1)`, [shops]);
 		}
-		await client.query("DELETE FROM barbearias WHERE id = ANY($1)", [shops]);
+		await client.query("DELETE FROM negocios WHERE id = ANY($1)", [shops]);
 		await client.query("DELETE FROM email_verification_codes WHERE user_id = ANY($1)", [users]);
 		await client.query("DELETE FROM password_reset_codes WHERE user_id = ANY($1)", [users]);
 		await client.query("DELETE FROM login_attempts WHERE email LIKE $1", [like]);
@@ -140,9 +140,9 @@ async function assertNoResidue(ctx) {
 	try {
 		const checks = [
 			["usuarios", "SELECT count(*)::int AS n FROM usuarios WHERE id = ANY($1) OR email LIKE $2", [ctx.users, like]],
-			["barbearias", "SELECT count(*)::int AS n FROM barbearias WHERE usuario_dono_id = ANY($1) OR id = ANY($2)", [ctx.users, ctx.shops]],
-			["barbeiros", "SELECT count(*)::int AS n FROM barbeiros WHERE usuario_id = ANY($1) OR id = ANY($2)", [ctx.users, ctx.barbers]],
-			["audit_logs", "SELECT count(*)::int AS n FROM audit_logs WHERE user_id = ANY($1) OR tenant_id = ANY($2) OR metadata->>'email' LIKE $3", [ctx.users, ctx.shops, like]],
+			["negocios", "SELECT count(*)::int AS n FROM negocios WHERE usuario_dono_id = ANY($1) OR id = ANY($2)", [ctx.users, ctx.shops]],
+			["profissionais", "SELECT count(*)::int AS n FROM profissionais WHERE usuario_id = ANY($1) OR id = ANY($2)", [ctx.users, ctx.barbers]],
+			["audit_logs", "SELECT count(*)::int AS n FROM audit_logs WHERE user_id = ANY($1) OR negocio_id = ANY($2) OR metadata->>'email' LIKE $3", [ctx.users, ctx.shops, like]],
 			["login_attempts", "SELECT count(*)::int AS n FROM login_attempts WHERE email LIKE $1", [like]],
 		];
 		const leftovers = [];
