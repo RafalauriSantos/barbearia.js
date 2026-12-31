@@ -3,7 +3,9 @@
 const http = require("node:http");
 
 // mode: "ok" (201), "error" (status + JSON de erro) ou "hang" (nunca responde, para testar timeout).
-async function startFakeBrevo({ mode = "ok", status = 401, message = "bad key" } = {}) {
+// `port` fixa a porta (padrão: efêmera) e `state` pode ser alterado com o servidor no ar (mode, status, message, delayMs).
+async function startFakeBrevo({ mode = "ok", status = 401, message = "bad key", port = 0, delayMs = 0 } = {}) {
+	const state = { mode, status, message, delayMs };
 	const requests = [];
 	const sockets = new Set();
 	const server = http.createServer((req, res) => {
@@ -11,18 +13,21 @@ async function startFakeBrevo({ mode = "ok", status = 401, message = "bad key" }
 		req.on("data", (d) => (raw += d));
 		req.on("end", () => {
 			requests.push({ method: req.method, path: req.url, headers: req.headers, body: raw ? JSON.parse(raw) : null });
-			if (mode === "hang") return;
-			const ok = mode === "ok";
-			res.writeHead(ok ? 201 : status, { "content-type": "application/json" });
-			res.end(JSON.stringify(ok ? { messageId: `fake-${requests.length}` } : { message }));
+			if (state.mode === "hang") return;
+			const ok = state.mode === "ok";
+			setTimeout(() => {
+				res.writeHead(ok ? 201 : state.status, { "content-type": "application/json" });
+				res.end(JSON.stringify(ok ? { messageId: `fake-${requests.length}` } : { message: state.message }));
+			}, state.delayMs);
 		});
 	});
 	server.on("connection", (s) => {
 		sockets.add(s);
 		s.on("close", () => sockets.delete(s));
 	});
-	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+	await new Promise((resolve) => server.listen(port, "127.0.0.1", resolve));
 	return {
+		state,
 		requests,
 		url: `http://127.0.0.1:${server.address().port}/v3/smtp/email`,
 		close: () => new Promise((resolve) => {
