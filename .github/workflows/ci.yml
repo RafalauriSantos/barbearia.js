@@ -29,8 +29,13 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: |
+            package-lock.json
             backend/package-lock.json
             frontend/package-lock.json
+
+      # O Worker de produção (src/) resolve hono e worker-password-auth a partir da raiz.
+      - name: Install root dependencies (Worker de produção)
+        run: npm ci
 
       - name: Install backend dependencies
         working-directory: backend
