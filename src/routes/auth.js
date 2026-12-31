@@ -3,12 +3,16 @@ import bcrypt from 'bcryptjs';
 import { sign, verify } from 'hono/jwt';
 import { getSupabase } from '../index.js';
 import { authMiddleware } from '../middlewares/auth.js';
+import { getJwtSecret } from '../utils/jwtSecret.js';
+import AuthServiceRaw from '../../backend/src/services/authService.js';
+import { tokenVersionMatches } from '../../backend/src/lib/tokenVersion.js';
 import { verifyPassword } from 'worker-password-auth';
 import authController from '../../backend/src/controllers/authController.js';
 import { adaptController } from './migrated.js';
 import { rateLimitMiddleware } from '../middlewares/rateLimit.middleware.js';
 
 const router = new Hono();
+const AuthService = AuthServiceRaw.default || AuthServiceRaw;
 
 async function resolveUserContext(user, supabase, env) {
   const { data: ownedBarbearia, error } = await supabase
@@ -117,17 +121,20 @@ router.post('/login', rateLimitMiddleware, async (c) => {
     const context = await resolveUserContext(user, supabase, c.env);
 
     // Sign Tokens
-    const secret = c.env?.JWT_SECRET || (typeof process !== "undefined" && process.env?.JWT_SECRET) || "development-only-secret-change-before-production";
-    
+    const secret = getJwtSecret(c);
+    const tokenVersion = user.token_version || 1;
+
     const nowInSecs = Math.floor(Date.now() / 1000);
     const accessToken = await sign({
       userId: user.id,
+      tokenVersion,
       exp: nowInSecs + 15 * 60
     }, secret, 'HS256');
 
     const refreshToken = await sign({
       userId: user.id,
       type: "refresh",
+      tokenVersion,
       exp: nowInSecs + 30 * 24 * 60 * 60
     }, secret, 'HS256');
 
@@ -196,17 +203,23 @@ router.post('/refresh', rateLimitMiddleware, async (c) => {
     return c.json({ error: "refreshToken required" }, 400);
   }
 
+  const secret = getJwtSecret(c);
   try {
-    const secret = c.env?.JWT_SECRET || (typeof process !== "undefined" && process.env?.JWT_SECRET) || "development-only-secret-change-before-production";
     const decoded = await verify(refreshToken, secret, 'HS256');
 
     if (decoded.type !== "refresh") {
       return c.json({ error: "Invalid token" }, 400);
     }
 
+    const user = await AuthService.getCurrentUser(decoded.userId);
+    if (!tokenVersionMatches(decoded, user)) {
+      return c.json({ error: "Invalid refresh token" }, 401);
+    }
+
     const nowInSecs = Math.floor(Date.now() / 1000);
     const accessToken = await sign({
       userId: decoded.userId,
+      tokenVersion: user.token_version || 1,
       exp: nowInSecs + 15 * 60
     }, secret, 'HS256');
 

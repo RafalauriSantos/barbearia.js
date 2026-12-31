@@ -1,4 +1,5 @@
 import jwt from "jsonwebtoken";
+import { tokenVersionMatches } from "../lib/tokenVersion";
 const { env } = require("../config/env");
 const AuthService = require("../services/authService");
 
@@ -13,11 +14,13 @@ export async function auth(request: any, reply: any) {
 	const token = match[1];
 	try {
 		const payload: any = jwt.verify(token, env.JWT_SECRET);
-		
+		if (payload.type === "refresh") {
+			reply.code(401).send({ error: "Invalid or expired token" });
+			return;
+		}
+
 		const user = await AuthService.getCurrentUser(payload.userId);
-		const payloadVersion = payload.tokenVersion !== undefined ? payload.tokenVersion : 1;
-		const userVersion = user.token_version !== undefined ? user.token_version : 1;
-		if (payloadVersion !== userVersion) {
+		if (!tokenVersionMatches(payload, user)) {
 			reply.code(401).send({ error: "Invalid or expired token session" });
 			return;
 		}
