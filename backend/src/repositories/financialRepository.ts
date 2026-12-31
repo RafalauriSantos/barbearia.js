@@ -13,26 +13,26 @@ function isMissingPaymentSnapshotColumn(error: any): boolean {
 }
 
 export async function findPaidAppointments({
-	barbeariaId,
-	barbeiroId,
+	negocioId,
+	profissionalId,
 	startDate,
 	endDate,
 }: {
-	barbeariaId: string;
-	barbeiroId?: string;
+	negocioId: string;
+	profissionalId?: string;
 	startDate?: string;
 	endDate?: string;
 }): Promise<any[]> {
 	let query = supabase
 		.from("agendamentos")
 		.select(
-			"id,total,valor_manual,valor_liquido,taxa_pagamento_valor,taxa_pagamento_percentual,data,data_pagamento,barbearia_id,barbeiro_id,status_pagamento,forma_pagamento_id,barbeiros(id,nome,comissao_percent),formas_pagamento(id,codigo,nome),agendamento_produtos(*)",
+			"id,total,valor_manual,valor_liquido,taxa_pagamento_valor,taxa_pagamento_percentual,data,data_pagamento,negocio_id,profissional_id,status_pagamento,forma_pagamento_id,profissionais(id,nome,comissao_percent),formas_pagamento(id,codigo,nome),agendamento_produtos(*)",
 		)
-		.eq("barbearia_id", barbeariaId)
+		.eq("negocio_id", negocioId)
 		.eq("status_pagamento", "pago");
 
-	if (barbeiroId) {
-		query = query.eq("barbeiro_id", barbeiroId);
+	if (profissionalId) {
+		query = query.eq("profissional_id", profissionalId);
 	}
 	if (startDate) {
 		query = query.gte("data_pagamento", startDate);
@@ -46,13 +46,13 @@ export async function findPaidAppointments({
 		let legacyQuery = supabase
 			.from("agendamentos")
 			.select(
-				"id,total,valor_manual,data,barbearia_id,barbeiro_id,status_pagamento,forma_pagamento_id,barbeiros(id,nome,comissao_percent),formas_pagamento(id,codigo,nome),agendamento_produtos(*)",
+				"id,total,valor_manual,data,negocio_id,profissional_id,status_pagamento,forma_pagamento_id,profissionais(id,nome,comissao_percent),formas_pagamento(id,codigo,nome),agendamento_produtos(*)",
 			)
-			.eq("barbearia_id", barbeariaId)
+			.eq("negocio_id", negocioId)
 			.eq("status_pagamento", "pago");
 
-		if (barbeiroId) {
-			legacyQuery = legacyQuery.eq("barbeiro_id", barbeiroId);
+		if (profissionalId) {
+			legacyQuery = legacyQuery.eq("profissional_id", profissionalId);
 		}
 		if (startDate) {
 			legacyQuery = legacyQuery.gte("data", startDate);

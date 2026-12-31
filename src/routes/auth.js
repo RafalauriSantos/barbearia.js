@@ -15,56 +15,56 @@ const router = new Hono();
 const AuthService = AuthServiceRaw.default || AuthServiceRaw;
 
 async function resolveUserContext(user, supabase, env) {
-  const { data: ownedBarbearia, error } = await supabase
-    .from("barbearias")
+  const { data: ownedNegocio, error } = await supabase
+    .from("negocios")
     .select("id")
     .eq("usuario_dono_id", user.id)
     .maybeSingle();
 
   if (error && error.code !== "PGRST116") throw error;
 
-  if (ownedBarbearia) {
-    const { data: ownedBarber } = await supabase
-      .from("barbeiros")
+  if (ownedNegocio) {
+    const { data: ownedProfissional } = await supabase
+      .from("profissionais")
       .select("id")
-      .eq("barbearia_id", ownedBarbearia.id)
+      .eq("negocio_id", ownedNegocio.id)
       .eq("usuario_id", user.id)
       .maybeSingle();
     
     return {
       role: "admin",
-      barbearia_id: ownedBarbearia.id,
-      barbeiro_id: ownedBarber?.id || null,
+      negocio_id: ownedNegocio.id,
+      profissional_id: ownedProfissional?.id || null,
     };
   }
 
-  const { data: linkedBarber } = await supabase
-    .from("barbeiros")
-    .select("id, barbearia_id")
+  const { data: linkedProfissional } = await supabase
+    .from("profissionais")
+    .select("id, negocio_id")
     .eq("usuario_id", user.id)
     .eq("ativo", true)
     .maybeSingle();
 
-  if (linkedBarber) {
+  if (linkedProfissional) {
     return {
-      role: "barbeiro",
-      barbearia_id: linkedBarber.barbearia_id,
-      barbeiro_id: linkedBarber.id,
+      role: "profissional",
+      negocio_id: linkedProfissional.negocio_id,
+      profissional_id: linkedProfissional.id,
     };
   }
 
-  if (env.NODE_ENV !== "production" && env.DEFAULT_BARBEARIA_ID) {
+  if (env.NODE_ENV !== "production" && env.DEFAULT_NEGOCIO_ID) {
     return {
-      role: env.DEFAULT_BARBEIRO_ID ? "barbeiro" : "admin",
-      barbearia_id: env.DEFAULT_BARBEARIA_ID,
-      barbeiro_id: env.DEFAULT_BARBEIRO_ID || null,
+      role: env.DEFAULT_PROFISSIONAL_ID ? "profissional" : "admin",
+      negocio_id: env.DEFAULT_NEGOCIO_ID,
+      profissional_id: env.DEFAULT_PROFISSIONAL_ID || null,
     };
   }
 
   return {
     role: "admin",
-    barbearia_id: null,
-    barbeiro_id: null,
+    negocio_id: null,
+    profissional_id: null,
   };
 }
 
@@ -146,8 +146,8 @@ router.post('/login', rateLimitMiddleware, async (c) => {
         nome: user.nome || email.split("@")[0],
         email: user.email,
         role: user.role || context.role,
-        barbearia_id: user.barbearia_id || context.barbearia_id,
-        barbeiro_id: user.barbeiro_id || context.barbeiro_id,
+        negocio_id: user.negocio_id || context.negocio_id,
+        profissional_id: user.profissional_id || context.profissional_id,
       }
     });
   } catch (err) {
@@ -181,8 +181,8 @@ router.get('/me', authMiddleware, async (c) => {
       nome: user.nome || user.email.split("@")[0],
       email: user.email,
       role: user.role || context.role,
-      barbearia_id: user.barbearia_id || context.barbearia_id,
-      barbeiro_id: user.barbeiro_id || context.barbeiro_id,
+      negocio_id: user.negocio_id || context.negocio_id,
+      profissional_id: user.profissional_id || context.profissional_id,
     });
   } catch (err) {
     return c.json({ error: err.message, code: "INTERNAL_ERROR" }, 500);

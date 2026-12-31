@@ -85,7 +85,7 @@ test("Sentry Sanitizer Suite", (t) => {
 
 		const event = {
 			request: {
-				url: "https://api.barber.com/auth/login",
+				url: "https://api.profissional.com/auth/login",
 				headers: {
 					authorization: "Bearer secret-jwt-token",
 					cookie: "session=xyz123",
@@ -115,14 +115,14 @@ test("Sentry Sanitizer Suite", (t) => {
 		st.equal(sanitizedEvent.request.data.senha, "[FILTERED]");
 		st.equal(sanitizedEvent.request.data.otp, "[FILTERED]");
 		st.equal(sanitizedEvent.extra.secretToken, "[FILTERED]");
-		st.same(sanitizedEvent.fingerprint, ["{{ default }}", "DatabaseError", "https://api.barber.com/auth/login"]);
+		st.same(sanitizedEvent.fingerprint, ["{{ default }}", "DatabaseError", "https://api.profissional.com/auth/login"]);
 		st.end();
 	});
 
 	t.test("samples HTTP 429 Rate Limit events (1 every 50 events)", (st) => {
 		const rateLimitEvent = {
 			tags: { status_code: 429 },
-			request: { url: "https://api.barber.com/auth/login" },
+			request: { url: "https://api.profissional.com/auth/login" },
 		};
 
 		// 1st 429 event -> CAPTURED

@@ -34,7 +34,7 @@ async function withAdmin(fn) {
 
 // Descarta bancos descartáveis com mais de 1 hora (sobras de execuções interrompidas).
 async function dropStale(admin) {
-	const { rows } = await admin.query("SELECT datname FROM pg_database WHERE datname LIKE 'barbearia\_chain\_test\_%'");
+	const { rows } = await admin.query("SELECT datname FROM pg_database WHERE datname LIKE 'negocio\_chain\_test\_%'");
 	for (const { datname } of rows) {
 		if (!NAME_RE.test(datname)) continue;
 		const stamp = datname.slice("barbearia_chain_test_".length, "barbearia_chain_test_".length + 14);

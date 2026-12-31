@@ -9,9 +9,9 @@ export function toApi(row: any) {
 	if (!row) return null;
 	return {
 		id: row.id,
-		barbearia_id: row.barbearia_id,
-		barbeiro_id: row.barbeiro_id || null,
-		barber_name: row.barbeiros?.nome || "",
+		negocio_id: row.negocio_id,
+		profissional_id: row.profissional_id || null,
+		profissional_name: row.profissionais?.nome || "",
 		cliente_id: row.cliente_id || null,
 		agendamento_id: row.agendamento_id || null,
 		client_name: row.nome_cliente,
@@ -39,18 +39,18 @@ export function toApi(row: any) {
 }
 
 const selectFields =
-	"*, barbeiros(id,nome,comissao_percent), formas_pagamento(id,codigo,nome), agendamentos(id,hora)";
+	"*, profissionais(id,nome,comissao_percent), formas_pagamento(id,codigo,nome), agendamentos(id,hora)";
 
 export async function findAll({
-	barbeariaId,
-	barbeiroId,
+	negocioId,
+	profissionalId,
 	status = "aberto",
 	startDate,
 	endDate,
 	search,
 }: {
-	barbeariaId: string;
-	barbeiroId?: string;
+	negocioId: string;
+	profissionalId?: string;
 	status?: string;
 	startDate?: string;
 	endDate?: string;
@@ -59,9 +59,9 @@ export async function findAll({
 	let query = supabase
 		.from("contas_receber")
 		.select(selectFields)
-		.eq("barbearia_id", barbeariaId);
+		.eq("negocio_id", negocioId);
 
-	if (barbeiroId) query = query.eq("barbeiro_id", barbeiroId);
+	if (profissionalId) query = query.eq("profissional_id", profissionalId);
 	if (status && status !== "todos") query = query.eq("status", status);
 	if (search) {
 		const cleanSearch = String(search).replace(/[,%()]/g, " ").trim();
@@ -81,24 +81,24 @@ export async function findAll({
 	return (data || []).map(toApi);
 }
 
-export async function findById(id: string, { barbeariaId, barbeiroId }: { barbeariaId: string; barbeiroId?: string }) {
+export async function findById(id: string, { negocioId, profissionalId }: { negocioId: string; profissionalId?: string }) {
 	let query = supabase
 		.from("contas_receber")
 		.select(selectFields)
 		.eq("id", id)
-		.eq("barbearia_id", barbeariaId);
-	if (barbeiroId) query = query.eq("barbeiro_id", barbeiroId);
+		.eq("negocio_id", negocioId);
+	if (profissionalId) query = query.eq("profissional_id", profissionalId);
 	const { data, error } = await query.maybeSingle();
 	if (error) throw error;
 	return toApi(data);
 }
 
-export async function createManual(payload: Record<string, any>, context: { barbeariaId: string; barbeiroId?: string; userId?: string }) {
+export async function createManual(payload: Record<string, any>, context: { negocioId: string; profissionalId?: string; userId?: string }) {
 	const { data, error } = await supabase
 		.from("contas_receber")
 		.insert({
-			barbearia_id: context.barbeariaId,
-			barbeiro_id: context.barbeiroId,
+			negocio_id: context.negocioId,
+			profissional_id: context.profissionalId,
 			cliente_id: payload.cliente_id || null,
 			nome_cliente: payload.client_name,
 			descricao: payload.description,
@@ -116,7 +116,7 @@ export async function createManual(payload: Record<string, any>, context: { barb
 	return toApi(data);
 }
 
-export async function update(id: string, updates: Record<string, any>, { barbeariaId, barbeiroId }: { barbeariaId: string; barbeiroId?: string }) {
+export async function update(id: string, updates: Record<string, any>, { negocioId, profissionalId }: { negocioId: string; profissionalId?: string }) {
 	const row = {
 		...(updates.client_name !== undefined ? { nome_cliente: updates.client_name } : {}),
 		...(updates.description !== undefined ? { descricao: updates.description } : {}),
@@ -125,7 +125,7 @@ export async function update(id: string, updates: Record<string, any>, { barbear
 		...(updates.debt_date !== undefined ? { data_divida: updates.debt_date } : {}),
 		...(updates.debt_time !== undefined ? { hora_divida: updates.debt_time || null } : {}),
 		...(updates.due_date !== undefined ? { vencimento_em: updates.due_date || null } : {}),
-		...(updates.barbeiro_id !== undefined ? { barbeiro_id: updates.barbeiro_id } : {}),
+		...(updates.profissional_id !== undefined ? { profissional_id: updates.profissional_id } : {}),
 		...(updates.status !== undefined ? { status: updates.status } : {}),
 		...(updates.payment_method_id !== undefined ?
 			{ forma_pagamento_id: updates.payment_method_id }
@@ -147,8 +147,8 @@ export async function update(id: string, updates: Record<string, any>, { barbear
 		.from("contas_receber")
 		.update(row)
 		.eq("id", id)
-		.eq("barbearia_id", barbeariaId);
-	if (barbeiroId) query = query.eq("barbeiro_id", barbeiroId);
+		.eq("negocio_id", negocioId);
+	if (profissionalId) query = query.eq("profissional_id", profissionalId);
 	const { data, error } = await query.select(selectFields).single();
 	if (error) throw error;
 	return toApi(data);
@@ -156,8 +156,8 @@ export async function update(id: string, updates: Record<string, any>, { barbear
 
 export async function upsertFromAppointment(appointment: Record<string, any>, { userId }: { userId?: string } = {}) {
 	const row = {
-		barbearia_id: appointment.barbearia_id,
-		barbeiro_id: appointment.barbeiro_id || null,
+		negocio_id: appointment.negocio_id,
+		profissional_id: appointment.profissional_id || null,
 		cliente_id: appointment.cliente_id || null,
 		agendamento_id: appointment.id,
 		nome_cliente: appointment.client_name,
@@ -209,14 +209,14 @@ export async function updateByAppointment(appointmentId: string, updates: Record
 	return toApi(data);
 }
 
-export async function findPaidManual({ barbeariaId, barbeiroId, startDate, endDate }: { barbeariaId: string; barbeiroId?: string; startDate?: string; endDate?: string }) {
+export async function findPaidManual({ negocioId, profissionalId, startDate, endDate }: { negocioId: string; profissionalId?: string; startDate?: string; endDate?: string }) {
 	let query = supabase
 		.from("contas_receber")
 		.select(selectFields)
-		.eq("barbearia_id", barbeariaId)
+		.eq("negocio_id", negocioId)
 		.eq("status", "pago")
 		.is("agendamento_id", null);
-	if (barbeiroId) query = query.eq("barbeiro_id", barbeiroId);
+	if (profissionalId) query = query.eq("profissional_id", profissionalId);
 	if (startDate) query = query.gte("data_pagamento", startDate);
 	if (endDate) query = query.lte("data_pagamento", endDate);
 	const { data, error } = await query.order("data_pagamento", { ascending: true });
@@ -234,10 +234,10 @@ export function toFinancialRow(row: any) {
 		taxa_pagamento_percentual: toNumber(row.taxa_pagamento_percentual),
 		data: row.data_pagamento,
 		data_pagamento: row.data_pagamento,
-		barbearia_id: row.barbearia_id,
-		barbeiro_id: row.barbeiro_id,
+		negocio_id: row.negocio_id,
+		profissional_id: row.profissional_id,
 		forma_pagamento_id: row.forma_pagamento_id,
-		barbeiros: row.barbeiros,
+		profissionais: row.profissionais,
 		formas_pagamento: row.formas_pagamento,
 		agendamento_produtos: [],
 		source: "manual_receivable",

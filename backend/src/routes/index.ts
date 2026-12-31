@@ -15,7 +15,7 @@ async function routes (fastify: any, opts: any) {
 	fastify.get("/health", async () => ({ ok: true }));
 	fastify.get("/health/db", async () => {
 		const { error } = await supabase
-			.from("barbearias")
+			.from("negocios")
 			.select("id")
 			.limit(1);
 		if (error) throw error;
@@ -28,7 +28,7 @@ async function routes (fastify: any, opts: any) {
 	fastify.register(require("./clients"), { prefix: "/clients" });
 	fastify.register(require("./expenses"), { prefix: "/expenses" });
 	fastify.register(require("./appointments"), { prefix: "/agendamentos" });
-	fastify.register(require("./barbers"), { prefix: "/barbers" });
+	fastify.register(require("./profissionais"), { prefix: "/profissionais" });
 	fastify.register(require("./financial"), { prefix: "/financial" });
 	fastify.register(require("./receivables"), { prefix: "/receivables" });
 	fastify.register(require("./supplierPayables"), { prefix: "/supplier-payables" });

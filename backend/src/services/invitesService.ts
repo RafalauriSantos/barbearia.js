@@ -4,7 +4,7 @@ import jwt from "jsonwebtoken";
 const { env } = require("../config/env");
 import { AppError } from "../lib/errors";
 const AuthRepository = require("../repositories/authRepository");
-const BarbersRepository = require("../repositories/barbersRepository");
+const ProfissionaisRepository = require("../repositories/profissionaisRepository");
 const InvitesRepository = require("../repositories/invitesRepository");
 const EmailService = require("./emailService");
 const AuditService = require("./auditService");
@@ -28,17 +28,17 @@ function toPublicInvite(invite: any) {
 		expira_em: invite.expira_em,
 		aceito_em: invite.aceito_em,
 		revogado_em: invite.revogado_em,
-		barbeiro: invite.barbeiro ?
+		profissional: invite.profissional ?
 			{
-				id: invite.barbeiro.id,
-				nome: invite.barbeiro.nome,
-				email: invite.barbeiro.email || null,
+				id: invite.profissional.id,
+				nome: invite.profissional.nome,
+				email: invite.profissional.email || null,
 			}
 		:	null,
-		barbearia: invite.barbearia ?
+		negocio: invite.negocio ?
 			{
-				id: invite.barbearia.id,
-				nome: invite.barbearia.nome,
+				id: invite.negocio.id,
+				nome: invite.negocio.nome,
 			}
 		:	null,
 	};
@@ -74,46 +74,46 @@ function createSession(user: any) {
 	return { accessToken, refreshToken };
 }
 
-export async function createBarberInvite(barbeiroId: string, payload: Record<string, any>, user: any, runtimeEnv?: any) {
-	if (!user?.barbearia_id || user.role !== "admin") {
+export async function createProfissionalInvite(profissionalId: string, payload: Record<string, any>, user: any, runtimeEnv?: any) {
+	if (!user?.negocio_id || user.role !== "admin") {
 		throw new AppError(
 			403,
-			"BARBERS_FORBIDDEN",
-			"Apenas administradores podem convidar barbeiros.",
+			"PROFISSIONAIS_FORBIDDEN",
+			"Apenas administradores podem convidar profissionais.",
 		);
 	}
 
-	const barber = await BarbersRepository.findByIdInBarbearia(
-		barbeiroId,
-		user.barbearia_id,
+	const profissional = await ProfissionaisRepository.findByIdInNegocio(
+		profissionalId,
+		user.negocio_id,
 	);
-	if (!barber) throw new AppError(404, "NOT_FOUND", "Barbeiro nao encontrado.");
-	if (barber.usuario_id) {
+	if (!profissional) throw new AppError(404, "NOT_FOUND", "Profissional nao encontrado.");
+	if (profissional.usuario_id) {
 		throw new AppError(
 			400,
-			"BARBER_ALREADY_LINKED",
-			"Barbeiro ja possui acesso vinculado.",
+			"PROFISSIONAL_ALREADY_LINKED",
+			"Profissional ja possui acesso vinculado.",
 		);
 	}
 
 	const email = payload.email.trim().toLowerCase();
-	await BarbersRepository.update(barbeiroId, user.barbearia_id, { email });
-	await InvitesRepository.revokePendingForBarber(barbeiroId);
+	await ProfissionaisRepository.update(profissionalId, user.negocio_id, { email });
+	await InvitesRepository.revokePendingForProfissional(profissionalId);
 
 	await AuditService.logResourceChange({
 		action: "INVITE_REVOKED",
 		resourceType: "invite",
-		resourceId: barbeiroId,
+		resourceId: profissionalId,
 		user,
-		metadata: { barbeiroId },
+		metadata: { profissionalId },
 	});
 
 	const token = createToken();
 	const tokenHash = hashToken(token);
 	const expiresAt = new Date(Date.now() + 1000 * 60 * 60 * 24 * 7).toISOString();
 	const invite = await InvitesRepository.create({
-		barbeariaId: user.barbearia_id,
-		barbeiroId,
+		negocioId: user.negocio_id,
+		profissionalId,
 		email,
 		tokenHash,
 		expiresAt,
@@ -126,13 +126,13 @@ export async function createBarberInvite(barbeiroId: string, payload: Record<str
 		resourceType: "invite",
 		resourceId: invite.id,
 		user,
-		newValues: { email, barbeiroId },
+		newValues: { email, profissionalId },
 	});
 
-	await EmailService.sendBarberInviteEmail({
+	await EmailService.sendProfissionalInviteEmail({
 		to: email,
-		barberName: barber.nome || barber.name,
-		shopName: invite.barbearia?.nome,
+		profissionalName: profissional.nome || profissional.name,
+		shopName: invite.negocio?.nome,
 		inviteUrl,
 	}, runtimeEnv);
 
@@ -152,11 +152,11 @@ export async function acceptInvite(token: string, payload: Record<string, any>) 
 	const invite = await InvitesRepository.findByTokenHash(hashToken(token));
 	assertActiveInvite(invite);
 
-	if (invite.barbeiro?.usuario_id) {
+	if (invite.profissional?.usuario_id) {
 		throw new AppError(
 			400,
-			"BARBER_ALREADY_LINKED",
-			"Barbeiro ja possui acesso vinculado.",
+			"PROFISSIONAL_ALREADY_LINKED",
+			"Profissional ja possui acesso vinculado.",
 		);
 	}
 
@@ -174,37 +174,37 @@ export async function acceptInvite(token: string, payload: Record<string, any>) 
 		user = await AuthRepository.create({
 			email,
 			password_hash,
-			nome: payload.nome || invite.barbeiro?.nome || email.split("@")[0],
+			nome: payload.nome || invite.profissional?.nome || email.split("@")[0],
 			email_verificado_em: new Date().toISOString(),
 		});
 	} else if (!user.email_verificado_em) {
 		user = await AuthRepository.markEmailVerified(user.id);
 	}
 
-	let linkedBarber: any;
+	let linkedProfissional: any;
 	try {
-		linkedBarber = await BarbersRepository.linkUser(
-			invite.barbeiro_id,
-			invite.barbearia_id,
+		linkedProfissional = await ProfissionaisRepository.linkUser(
+			invite.profissional_id,
+			invite.negocio_id,
 			user.id,
 			email,
 		);
 	} catch (error: any) {
-		if (error.code === "23505" || error.message?.includes("idx_barbeiros_usuario_unique")) {
+		if (error.code === "23505" || error.message?.includes("idx_profissionais_usuario_unique")) {
 			throw new AppError(
 				400,
 				"USER_ALREADY_LINKED",
-				"Este e-mail ja esta vinculado ao acesso de outro barbeiro.",
+				"Este e-mail ja esta vinculado ao acesso de outro profissional.",
 			);
 		}
 		throw error;
 	}
 
-	if (!linkedBarber) {
+	if (!linkedProfissional) {
 		throw new AppError(
 			400,
-			"BARBER_ALREADY_LINKED",
-			"Barbeiro ja possui acesso vinculado.",
+			"PROFISSIONAL_ALREADY_LINKED",
+			"Profissional ja possui acesso vinculado.",
 		);
 	}
 
@@ -218,12 +218,12 @@ export async function acceptInvite(token: string, payload: Record<string, any>) 
 }
 
 if (typeof module !== "undefined" && module.exports) { module.exports = {
-	createBarberInvite,
+	createProfissionalInvite,
 	getInviteByToken,
 	acceptInvite,
 }; }
 export default {
-	createBarberInvite,
+	createProfissionalInvite,
 	getInviteByToken,
 	acceptInvite,
 };

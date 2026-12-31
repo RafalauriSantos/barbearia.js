@@ -94,11 +94,11 @@ t.test("brand name does not depend on EMAIL_FROM display name", (t) =>
 	}),
 );
 
-t.test("barber invite email includes button and visible direct link", (t) =>
+t.test("profissional invite email includes button and visible direct link", (t) =>
 	withFakeBrevo({}, async (brevo) => {
 		const inviteUrl = "https://example.com/accept-invite?token=abc123";
-		await emailService.sendBarberInviteEmail(
-			{ to: "samuel@example.com", barberName: "Samuel", shopName: "Marque’s Barbearia", inviteUrl },
+		await emailService.sendProfissionalInviteEmail(
+			{ to: "samuel@example.com", profissionalName: "Samuel", shopName: "Marque’s Barbearia", inviteUrl },
 			brevoEnv(brevo),
 		);
 

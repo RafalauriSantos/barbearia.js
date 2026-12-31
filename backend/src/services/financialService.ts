@@ -1,5 +1,5 @@
 const FinancialRepository = require("../repositories/financialRepository");
-const BarbersRepository = require("../repositories/barbersRepository");
+const ProfissionaisRepository = require("../repositories/profissionaisRepository");
 import { AppError } from "../lib/errors";
 
 function isAdmin(user: any): boolean {
@@ -10,39 +10,39 @@ function roundMoney(value: any): number {
 	return Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
 }
 
-function assertBarbeariaContext(user: any) {
-	if (!user?.barbearia_id) {
+function assertNegocioContext(user: any) {
+	if (!user?.negocio_id) {
 		throw new AppError(
 			403,
-			"BARBEARIA_CONTEXT_REQUIRED",
-			"Usuario sem barbearia vinculada.",
+			"NEGOCIO_CONTEXT_REQUIRED",
+			"Usuario sem negocio vinculado.",
 		);
 	}
 }
 
-function assertBarberContext(user: any) {
-	if (!user?.barbeiro_id) {
+function assertProfissionalContext(user: any) {
+	if (!user?.profissional_id) {
 		throw new AppError(
 			403,
-			"BARBER_CONTEXT_REQUIRED",
-			"Usuario sem barbeiro vinculado.",
+			"PROFISSIONAL_CONTEXT_REQUIRED",
+			"Usuario sem profissional vinculado.",
 		);
 	}
 }
 
-async function assertBarberBelongsToShop(barbeiroId: string, barbeariaId: string) {
-	const barber = await BarbersRepository.findByIdInBarbearia(
-		barbeiroId,
-		barbeariaId,
+async function assertProfissionalBelongsToShop(profissionalId: string, negocioId: string) {
+	const profissional = await ProfissionaisRepository.findByIdInNegocio(
+		profissionalId,
+		negocioId,
 	);
-	if (!barber) {
+	if (!profissional) {
 		throw new AppError(
 			403,
-			"BARBER_FORBIDDEN",
-			"Barbeiro nao pertence a esta barbearia.",
+			"PROFISSIONAL_FORBIDDEN",
+			"Profissional nao pertence a este negocio.",
 		);
 	}
-	return barber;
+	return profissional;
 }
 
 function getAppointmentTotal(row: any): number {
@@ -60,9 +60,9 @@ function getAppointmentNetValue(row: any): number {
 	return Math.max(gross - getPaymentFeeValue(row), 0);
 }
 
-function getBarberRow(row: any) {
-	if (Array.isArray(row.barbeiros)) return row.barbeiros[0] || null;
-	return row.barbeiros || null;
+function getProfissionalRow(row: any) {
+	if (Array.isArray(row.profissionais)) return row.profissionais[0] || null;
+	return row.profissionais || null;
 }
 
 function getPaymentMethodRow(row: any) {
@@ -81,7 +81,7 @@ function getProductRows(row: any): any[] {
 function getAppointmentDistribution(row: any) {
 	const total = getAppointmentTotal(row);
 	const fee = getPaymentFeeValue(row);
-	const barber = getBarberRow(row);
+	const profissional = getProfissionalRow(row);
 	const productSales = getProductRows(row).map(getProductSale);
 	const productGross = productSales.reduce(
 		(sum, product) => sum + product.total_vendido,
@@ -92,23 +92,23 @@ function getAppointmentDistribution(row: any) {
 		0,
 	);
 	const productCommission = productSales.reduce(
-		(sum, product) => sum + product.comissao_barbeiro,
+		(sum, product) => sum + product.comissao_profissional,
 		0,
 	);
 	const serviceGross = Math.max(total - productGross, 0);
 	const serviceFeeShare = total > 0 ? (fee * serviceGross) / total : 0;
 	const serviceNet = Math.max(serviceGross - serviceFeeShare, 0);
 	const serviceCommission =
-		(serviceNet * Number(barber?.comissao_percent || 0)) / 100;
-	const barberShare = serviceCommission + productCommission;
-	const shopShare = total - fee - productCost - barberShare;
+		(serviceNet * Number(profissional?.comissao_percent || 0)) / 100;
+	const profissionalShare = serviceCommission + productCommission;
+	const shopShare = total - fee - productCost - profissionalShare;
 
 	return {
-		barber,
+		profissional,
 		total,
 		fee,
 		net: getAppointmentNetValue(row),
-		barberShare,
+		profissionalShare,
 		shopShare,
 	};
 }
@@ -121,7 +121,7 @@ function getProductSale(item: any) {
 	const cost = unitCost * quantity;
 	const profit = Math.max(gross - cost, 0);
 	const commissionPercent = Number(item.comissao_venda_percentual || 0);
-	const barberCommission = (profit * commissionPercent) / 100;
+	const profissionalCommission = (profit * commissionPercent) / 100;
 	const supplierPayable =
 		item.tipo_compra === "consignado" ? cost : 0;
 
@@ -136,21 +136,21 @@ function getProductSale(item: any) {
 		total_lucro: profit,
 		fornecedor_pagar: supplierPayable,
 		comissao_percentual: commissionPercent,
-		comissao_barbeiro: barberCommission,
-		lucro_barbearia: profit - barberCommission,
+		comissao_profissional: profissionalCommission,
+		lucro_negocio: profit - profissionalCommission,
 	};
 }
 
-function createBucket({ barbeiroId, nome, comissaoPercent }: any) {
+function createBucket({ profissionalId, nome, comissaoPercent }: any) {
 	return {
-		barbeiro_id: barbeiroId,
-		nome: nome || "Sem barbeiro",
+		profissional_id: profissionalId,
+		nome: nome || "Sem profissional",
 		total_pago: 0,
 		total_taxas: 0,
 		total_liquido: 0,
 		comissao_percent: Number(comissaoPercent || 0),
-		parte_barbeiro: 0,
-		parte_barbearia: 0,
+		parte_profissional: 0,
+		parte_negocio: 0,
 		quantidade_atendimentos: 0,
 	};
 }
@@ -166,8 +166,8 @@ function createProductBucket({ produtoId, nome, tipoCompra, fornecedor }: any) {
 		total_custo: 0,
 		total_lucro: 0,
 		fornecedor_pagar: 0,
-		comissao_barbeiro: 0,
-		lucro_barbearia: 0,
+		comissao_profissional: 0,
+		lucro_negocio: 0,
 	};
 }
 
@@ -201,8 +201,8 @@ function finalizeBucket(bucket: any) {
 		total_taxas: roundMoney(bucket.total_taxas),
 		total_liquido: roundMoney(bucket.total_liquido),
 		comissao_percent: roundMoney(bucket.comissao_percent),
-		parte_barbeiro: roundMoney(bucket.parte_barbeiro),
-		parte_barbearia: roundMoney(bucket.parte_barbearia),
+		parte_profissional: roundMoney(bucket.parte_profissional),
+		parte_negocio: roundMoney(bucket.parte_negocio),
 	};
 }
 
@@ -223,8 +223,8 @@ function finalizeProductBucket(bucket: any) {
 		total_custo: roundMoney(bucket.total_custo),
 		total_lucro: roundMoney(bucket.total_lucro),
 		fornecedor_pagar: roundMoney(bucket.fornecedor_pagar),
-		comissao_barbeiro: roundMoney(bucket.comissao_barbeiro),
-		lucro_barbearia: roundMoney(bucket.lucro_barbearia),
+		comissao_profissional: roundMoney(bucket.comissao_profissional),
+		lucro_negocio: roundMoney(bucket.lucro_negocio),
 	};
 }
 
@@ -239,22 +239,22 @@ function finalizeSupplierBucket(bucket: any) {
 	};
 }
 
-function buildSummaryByBarber(rows: any[]) {
+function buildSummaryByProfissional(rows: any[]) {
 	const buckets = new Map();
 
 	for (const row of rows) {
 		const distribution = getAppointmentDistribution(row);
-		const barber = distribution.barber;
-		const barbeiroId = row.barbeiro_id || barber?.id || null;
-		const key = barbeiroId || "sem-barbeiro";
-		const comissaoPercent = Number(barber?.comissao_percent || 0);
+		const profissional = distribution.profissional;
+		const profissionalId = row.profissional_id || profissional?.id || null;
+		const key = profissionalId || "sem-profissional";
+		const comissaoPercent = Number(profissional?.comissao_percent || 0);
 
 		if (!buckets.has(key)) {
 			buckets.set(
 				key,
 				createBucket({
-					barbeiroId,
-					nome: barber?.nome,
+					profissionalId,
+					nome: profissional?.nome,
 					comissaoPercent,
 				}),
 			);
@@ -264,8 +264,8 @@ function buildSummaryByBarber(rows: any[]) {
 		bucket.total_pago += distribution.total;
 		bucket.total_taxas += distribution.fee;
 		bucket.total_liquido += distribution.net;
-		bucket.parte_barbeiro += distribution.barberShare;
-		bucket.parte_barbearia += distribution.shopShare;
+		bucket.parte_profissional += distribution.profissionalShare;
+		bucket.parte_negocio += distribution.shopShare;
 		bucket.quantidade_atendimentos += 1;
 	}
 
@@ -309,8 +309,8 @@ function buildProductSummary(rows: any[]) {
 		total_custo: 0,
 		total_lucro: 0,
 		total_fornecedor_pagar: 0,
-		total_comissao_barbeiros: 0,
-		total_lucro_barbearia: 0,
+		total_comissao_profissionais: 0,
+		total_lucro_negocio: 0,
 		quantidade: 0,
 	};
 
@@ -341,8 +341,8 @@ function buildProductSummary(rows: any[]) {
 			productBucket.total_custo += sale.total_custo;
 			productBucket.total_lucro += sale.total_lucro;
 			productBucket.fornecedor_pagar += sale.fornecedor_pagar;
-			productBucket.comissao_barbeiro += sale.comissao_barbeiro;
-			productBucket.lucro_barbearia += sale.lucro_barbearia;
+			productBucket.comissao_profissional += sale.comissao_profissional;
+			productBucket.lucro_negocio += sale.lucro_negocio;
 
 			const supplierBucket = supplierBuckets.get(supplierKey);
 			supplierBucket.quantidade += sale.quantidade;
@@ -356,8 +356,8 @@ function buildProductSummary(rows: any[]) {
 			totals.total_custo += sale.total_custo;
 			totals.total_lucro += sale.total_lucro;
 			totals.total_fornecedor_pagar += sale.fornecedor_pagar;
-			totals.total_comissao_barbeiros += sale.comissao_barbeiro;
-			totals.total_lucro_barbearia += sale.lucro_barbearia;
+			totals.total_comissao_profissionais += sale.comissao_profissional;
+			totals.total_lucro_negocio += sale.lucro_negocio;
 		}
 	}
 
@@ -367,8 +367,8 @@ function buildProductSummary(rows: any[]) {
 		total_custo: roundMoney(totals.total_custo),
 		total_lucro: roundMoney(totals.total_lucro),
 		total_fornecedor_pagar: roundMoney(totals.total_fornecedor_pagar),
-		total_comissao_barbeiros: roundMoney(totals.total_comissao_barbeiros),
-		total_lucro_barbearia: roundMoney(totals.total_lucro_barbearia),
+		total_comissao_profissionais: roundMoney(totals.total_comissao_profissionais),
+		total_lucro_negocio: roundMoney(totals.total_lucro_negocio),
 		resumo_por_produto: Array.from(productBuckets.values())
 			.map(finalizeProductBucket)
 			.sort((a, b) => b.total_vendido - a.total_vendido),
@@ -380,7 +380,7 @@ function buildProductSummary(rows: any[]) {
 }
 
 function buildAdminSummary(rows: any[]) {
-	const resumoPorBarbeiro = buildSummaryByBarber(rows);
+	const resumoPorProfissional = buildSummaryByProfissional(rows);
 	const resumoPorFormaPagamento = buildSummaryByPaymentMethod(rows);
 	const resumoProdutos = buildProductSummary(rows);
 	const totalPagoGeral = rows.reduce((sum, row) => sum + getAppointmentTotal(row), 0);
@@ -389,12 +389,12 @@ function buildAdminSummary(rows: any[]) {
 		(sum, row) => sum + getAppointmentNetValue(row),
 		0,
 	);
-	const totalBarbeiros = resumoPorBarbeiro.reduce(
-		(sum, row) => sum + row.parte_barbeiro,
+	const totalProfissionais = resumoPorProfissional.reduce(
+		(sum, row) => sum + row.parte_profissional,
 		0,
 	);
-	const totalBarbearia = resumoPorBarbeiro.reduce(
-		(sum, row) => sum + row.parte_barbearia,
+	const totalNegocio = resumoPorProfissional.reduce(
+		(sum, row) => sum + row.parte_negocio,
 		0,
 	);
 
@@ -402,17 +402,17 @@ function buildAdminSummary(rows: any[]) {
 		total_pago_geral: roundMoney(totalPagoGeral),
 		total_taxas: roundMoney(totalTaxas),
 		total_liquido: roundMoney(totalLiquido),
-		total_barbearia: roundMoney(totalBarbearia),
-		total_barbeiros: roundMoney(totalBarbeiros),
+		total_negocio: roundMoney(totalNegocio),
+		total_profissionais: roundMoney(totalProfissionais),
 		quantidade_atendimentos_pagos: rows.length,
-		resumo_por_barbeiro: resumoPorBarbeiro,
+		resumo_por_profissional: resumoPorProfissional,
 		resumo_por_forma_pagamento: resumoPorFormaPagamento,
 		resumo_produtos: resumoProdutos,
 	};
 }
 
-function buildBarberSummary(rows: any[], fallbackBarber: any) {
-	const [summary] = buildSummaryByBarber(rows);
+function buildProfissionalSummary(rows: any[], fallbackProfissional: any) {
+	const [summary] = buildSummaryByProfissional(rows);
 	if (summary) {
 		return {
 			...summary,
@@ -423,9 +423,9 @@ function buildBarberSummary(rows: any[], fallbackBarber: any) {
 
 	return {
 		...createBucket({
-			barbeiroId: fallbackBarber.id,
-			nome: fallbackBarber.name || fallbackBarber.nome,
-			comissaoPercent: fallbackBarber.comissao_percent,
+			profissionalId: fallbackProfissional.id,
+			nome: fallbackProfissional.name || fallbackProfissional.nome,
+			comissaoPercent: fallbackProfissional.comissao_percent,
 		}),
 		resumo_por_forma_pagamento: [],
 		resumo_produtos: buildProductSummary(rows),
@@ -433,35 +433,35 @@ function buildBarberSummary(rows: any[], fallbackBarber: any) {
 }
 
 export async function getSummary(query: Record<string, any> = {}, user: any) {
-	assertBarbeariaContext(user);
+	assertNegocioContext(user);
 
-	const requestedBarberId = query.barbeiro_id || query.barber_id;
-	let targetBarberId = requestedBarberId || null;
-	let fallbackBarber: any = null;
+	const requestedProfissionalId = query.profissional_id;
+	let targetProfissionalId = requestedProfissionalId || null;
+	let fallbackProfissional: any = null;
 
 	if (isAdmin(user)) {
-		if (targetBarberId) {
-			await assertBarberBelongsToShop(targetBarberId, user.barbearia_id);
+		if (targetProfissionalId) {
+			await assertProfissionalBelongsToShop(targetProfissionalId, user.negocio_id);
 		}
 	} else {
-		assertBarberContext(user);
-		if (targetBarberId && targetBarberId !== user.barbeiro_id) {
+		assertProfissionalContext(user);
+		if (targetProfissionalId && targetProfissionalId !== user.profissional_id) {
 			throw new AppError(
 				403,
 				"FINANCIAL_FORBIDDEN",
-				"Voce nao pode consultar financeiro de outro barbeiro.",
+				"Voce nao pode consultar financeiro de outro profissional.",
 			);
 		}
-		targetBarberId = user.barbeiro_id;
-		fallbackBarber = await assertBarberBelongsToShop(
-			user.barbeiro_id,
-			user.barbearia_id,
+		targetProfissionalId = user.profissional_id;
+		fallbackProfissional = await assertProfissionalBelongsToShop(
+			user.profissional_id,
+			user.negocio_id,
 		);
 	}
 
 	const filters = {
-		barbeariaId: user.barbearia_id,
-		barbeiroId: targetBarberId,
+		negocioId: user.negocio_id,
+		profissionalId: targetProfissionalId,
 		startDate: query.start_date,
 		endDate: query.end_date,
 	};
@@ -480,7 +480,7 @@ export async function getSummary(query: Record<string, any> = {}, user: any) {
 		return buildAdminSummary(rows);
 	}
 
-	return buildBarberSummary(rows, fallbackBarber);
+	return buildProfissionalSummary(rows, fallbackProfissional);
 }
 
 if (typeof module !== "undefined" && module.exports) { module.exports = {

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const createBarberSchema = z
+const createProfissionalSchema = z
 	.object({
 		nome: z.string().min(2).max(80).optional(),
 		name: z.string().min(2).max(80).optional(),
@@ -18,7 +18,7 @@ const createBarberSchema = z
 		}
 	});
 
-const updateBarberSchema = z.object({
+const updateProfissionalSchema = z.object({
 	nome: z.string().min(2).max(80).optional(),
 	name: z.string().min(2).max(80).optional(),
 	email: z.string().email().nullable().optional(),
@@ -27,20 +27,20 @@ const updateBarberSchema = z.object({
 	active: z.boolean().optional(),
 });
 
-const inviteBarberSchema = z.object({
+const inviteProfissionalSchema = z.object({
 	email: z.string().email(),
 });
 
-export function validateCreateBarber(body: unknown) {
-	const payload = createBarberSchema.parse(body);
+export function validateCreateProfissional(body: unknown) {
+	const payload = createProfissionalSchema.parse(body);
 	return {
 		...payload,
 		nome: payload.nome || payload.name,
 	};
 }
 
-export function validateUpdateBarber(body: unknown) {
-	const payload = updateBarberSchema.parse(body);
+export function validateUpdateProfissional(body: unknown) {
+	const payload = updateProfissionalSchema.parse(body);
 	return {
 		...payload,
 		nome: payload.nome || payload.name,
@@ -48,17 +48,17 @@ export function validateUpdateBarber(body: unknown) {
 	};
 }
 
-export function validateInviteBarber(body: unknown) {
-	return inviteBarberSchema.parse(body);
+export function validateInviteProfissional(body: unknown) {
+	return inviteProfissionalSchema.parse(body);
 }
 
 if (typeof module !== "undefined" && module.exports) { module.exports = {
-	validateCreateBarber,
-	validateUpdateBarber,
-	validateInviteBarber,
+	validateCreateProfissional,
+	validateUpdateProfissional,
+	validateInviteProfissional,
 }; }
 export default {
-	validateCreateBarber,
-	validateUpdateBarber,
-	validateInviteBarber,
+	validateCreateProfissional,
+	validateUpdateProfissional,
+	validateInviteProfissional,
 };

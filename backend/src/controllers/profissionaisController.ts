@@ -1,11 +1,11 @@
 const AuthService = require("../services/authService");
-const BarbersService = require("../services/barbersService");
+const ProfissionaisService = require("../services/profissionaisService");
 const InvitesService = require("../services/invitesService");
 const {
-	validateCreateBarber,
-	validateUpdateBarber,
-	validateInviteBarber,
-} = require("../validators/barbers.schema");
+	validateCreateProfissional,
+	validateUpdateProfissional,
+	validateInviteProfissional,
+} = require("../validators/profissionais.schema");
 
 async function getCurrentUser(request: any) {
 	return AuthService.getCurrentUser(request.user.userId);
@@ -13,28 +13,28 @@ async function getCurrentUser(request: any) {
 
 export async function list(request: any, reply: any) {
 	const user = await getCurrentUser(request);
-	const barbers = await BarbersService.listBarbers(user);
-	return reply.send(barbers);
+	const profissionais = await ProfissionaisService.listProfissionais(user);
+	return reply.send(profissionais);
 }
 
 export async function create(request: any, reply: any) {
 	const user = await getCurrentUser(request);
-	const payload = validateCreateBarber(request.body);
-	const barber = await BarbersService.createBarber(payload, user);
-	return reply.code(201).send(barber);
+	const payload = validateCreateProfissional(request.body);
+	const profissional = await ProfissionaisService.createProfissional(payload, user);
+	return reply.code(201).send(profissional);
 }
 
 export async function update(request: any, reply: any) {
 	const user = await getCurrentUser(request);
-	const payload = validateUpdateBarber(request.body);
-	const barber = await BarbersService.updateBarber(request.params.id, payload, user);
-	return reply.send(barber);
+	const payload = validateUpdateProfissional(request.body);
+	const profissional = await ProfissionaisService.updateProfissional(request.params.id, payload, user);
+	return reply.send(profissional);
 }
 
 export async function invite(request: any, reply: any) {
 	const user = await getCurrentUser(request);
-	const payload = validateInviteBarber(request.body);
-	const invite = await InvitesService.createBarberInvite(
+	const payload = validateInviteProfissional(request.body);
+	const invite = await InvitesService.createProfissionalInvite(
 		request.params.id,
 		payload,
 		user,
@@ -45,7 +45,7 @@ export async function invite(request: any, reply: any) {
 
 export async function destroy(request: any, reply: any) {
 	const user = await getCurrentUser(request);
-	const result = await BarbersService.deleteBarber(request.params.id, user);
+	const result = await ProfissionaisService.deleteProfissional(request.params.id, user);
 	return reply.send(result);
 }
 

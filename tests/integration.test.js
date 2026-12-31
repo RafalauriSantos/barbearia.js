@@ -76,8 +76,8 @@ describe('Bateria de Testes de Integração da API', () => {
 
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body).toHaveProperty('barbearia_id');
-    expect(body).toHaveProperty('barbeiro_id');
+    expect(body).toHaveProperty('negocio_id');
+    expect(body).toHaveProperty('profissional_id');
   });
 
   it('Teste 3: Criação de recurso (POST /agendamentos) - Agendamento Válido', async () => {

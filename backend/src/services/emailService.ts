@@ -429,14 +429,14 @@ export async function sendVerificationEmail({
 	return sendEmail(message, undefined, runtimeEnv);
 }
 
-export async function sendBarberInviteEmail({
+export async function sendProfissionalInviteEmail({
 	to,
-	barberName,
+	profissionalName,
 	shopName,
 	inviteUrl,
 }: {
 	to: string;
-	barberName?: string;
+	profissionalName?: string;
 	shopName?: string;
 	inviteUrl: string;
 }, runtimeEnv?: any) {
@@ -447,13 +447,13 @@ export async function sendBarberInviteEmail({
 		subject: `Convite para acessar ${brandName}`,
 		html: buildEmailTemplate({
 			title: "Convite para a agenda",
-			body: `Voce foi convidado para acessar a agenda como barbeiro${barberName ? ` (${barberName})` : ""}.<br/><br/>Se o botao nao abrir, copie este link:<br/><a href="${inviteUrl}">${inviteUrl}</a>`,
+			body: `Voce foi convidado para acessar a agenda como profissional${profissionalName ? ` (${profissionalName})` : ""}.<br/><br/>Se o botao nao abrir, copie este link:<br/><a href="${inviteUrl}">${inviteUrl}</a>`,
 			ctaUrl: inviteUrl,
 			ctaText: "Criar acesso",
 		}),
 	};
 
-	return sendEmail(message, { label: "[barber-invite]", value: inviteUrl }, runtimeEnv);
+	return sendEmail(message, { label: "[profissional-invite]", value: inviteUrl }, runtimeEnv);
 }
 
 if (typeof module !== "undefined" && module.exports) { module.exports = {
@@ -461,12 +461,12 @@ if (typeof module !== "undefined" && module.exports) { module.exports = {
 	sendVerificationCodeEmail,
 	sendPasswordResetCodeEmail,
 	sendVerificationEmail,
-	sendBarberInviteEmail,
+	sendProfissionalInviteEmail,
 }; }
 export default {
 	sendCustomEmail,
 	sendVerificationCodeEmail,
 	sendPasswordResetCodeEmail,
 	sendVerificationEmail,
-	sendBarberInviteEmail,
+	sendProfissionalInviteEmail,
 };

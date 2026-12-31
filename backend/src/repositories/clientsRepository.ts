@@ -68,7 +68,7 @@ function toCutApi(row: any) {
 }
 
 function toClientApi(row: any) {
-	const cuts = sortCuts(row.cliente_cortes || []).map(toCutApi);
+	const cuts = sortCuts(row.cliente_usos || []).map(toCutApi);
 	const cutsCount = cuts.length;
 	const paidCutsCount = cuts.filter((cut) => cut.paid).length;
 	const pendingPaymentCount = cuts.filter((cut) => !cut.paid).length;
@@ -78,7 +78,7 @@ function toClientApi(row: any) {
 	);
 	const lastCutDate = cuts[0]?.date || null;
 	const lastCutTime = cuts[0]?.time || null;
-	const packageTotalCuts = Number(row.pacote_total_cortes || 0);
+	const packageTotalCuts = Number(row.pacote_total_usos || 0);
 	const today = todayInSaoPaulo();
 	const nextAppointment = (row.agendamentos || [])
 		.filter(
@@ -97,8 +97,8 @@ function toClientApi(row: any) {
 		id: row.id,
 		name: row.nome,
 		phone: row.telefone || "",
-		barbeiro_id: row.barbeiro_id || null,
-		barber_name: row.barbeiros?.nome || "",
+		profissional_id: row.profissional_id || null,
+		profissional_name: row.profissionais?.nome || "",
 		notes: cleanNotes(row.observacoes),
 		preferred_time: preferredTime,
 		last_cut_time: lastCutTime,
@@ -133,8 +133,8 @@ function toWaitlistApi(row: any) {
 		id: row.id,
 		name: row.nome,
 		phone: row.telefone || "",
-		barbeiro_id: row.barbeiro_id || null,
-		barber_name: row.barbeiros?.nome || "",
+		profissional_id: row.profissional_id || null,
+		profissional_name: row.profissionais?.nome || "",
 		preference: row.preferencia || "",
 		notes: cleanNotes(row.observacoes),
 		status: row.status,
@@ -160,10 +160,10 @@ function toClientDatabase(payload: Record<string, any>) {
 			{ intervalo_dias: Number(payload.interval_days) }
 		:	{}),
 		...(payload.package_total_cuts !== undefined ?
-			{ pacote_total_cortes: Number(payload.package_total_cuts) }
+			{ pacote_total_usos: Number(payload.package_total_cuts) }
 		:	{}),
-		...(payload.barbeiro_id !== undefined ?
-			{ barbeiro_id: payload.barbeiro_id || null }
+		...(payload.profissional_id !== undefined ?
+			{ profissional_id: payload.profissional_id || null }
 		:	{}),
 	};
 }
@@ -189,86 +189,86 @@ function toWaitlistDatabase(payload: Record<string, any>) {
 		:	{}),
 		...(payload.notes !== undefined ? { observacoes: payload.notes || null } : {}),
 		...(payload.status !== undefined ? { status: payload.status } : {}),
-		...(payload.barbeiro_id !== undefined ?
-			{ barbeiro_id: payload.barbeiro_id || null }
+		...(payload.profissional_id !== undefined ?
+			{ profissional_id: payload.profissional_id || null }
 		:	{}),
 	};
 }
 
-export async function findFixedClients({ barbeariaId, barbeiroId }: { barbeariaId: string; barbeiroId?: string }) {
+export async function findFixedClients({ negocioId, profissionalId }: { negocioId: string; profissionalId?: string }) {
 	let query = supabase
 		.from("clientes")
-		.select("*, cliente_cortes(*,agendamentos(id,hora,status_pagamento,forma_pagamento_id,data_pagamento,prazo_fiado_data)), barbeiros(nome), agendamentos(id,data,hora,status_atendimento)")
-		.eq("barbearia_id", barbeariaId)
+		.select("*, cliente_usos(*,agendamentos(id,hora,status_pagamento,forma_pagamento_id,data_pagamento,prazo_fiado_data)), profissionais(nome), agendamentos(id,data,hora,status_atendimento)")
+		.eq("negocio_id", negocioId)
 		.eq("ativo", true);
-	if (barbeiroId) query = query.eq("barbeiro_id", barbeiroId);
+	if (profissionalId) query = query.eq("profissional_id", profissionalId);
 	const { data, error } = await query.order("nome", { ascending: true });
 	if (error) throw error;
 	return (data || []).map(toClientApi);
 }
 
-export async function findFixedClientById(id: string, { barbeariaId, barbeiroId }: { barbeariaId: string; barbeiroId?: string }) {
+export async function findFixedClientById(id: string, { negocioId, profissionalId }: { negocioId: string; profissionalId?: string }) {
 	let query = supabase
 		.from("clientes")
-		.select("*, cliente_cortes(*,agendamentos(id,hora,status_pagamento,forma_pagamento_id,data_pagamento,prazo_fiado_data)), barbeiros(nome), agendamentos(id,data,hora,status_atendimento)")
+		.select("*, cliente_usos(*,agendamentos(id,hora,status_pagamento,forma_pagamento_id,data_pagamento,prazo_fiado_data)), profissionais(nome), agendamentos(id,data,hora,status_atendimento)")
 		.eq("id", id)
-		.eq("barbearia_id", barbeariaId);
-	if (barbeiroId) query = query.eq("barbeiro_id", barbeiroId);
+		.eq("negocio_id", negocioId);
+	if (profissionalId) query = query.eq("profissional_id", profissionalId);
 	const { data, error } = await query.maybeSingle();
 	if (error) throw error;
 	return data ? toClientApi(data) : null;
 }
 
-export async function createFixedClient(payload: Record<string, any>, { barbeariaId, barbeiroId }: { barbeariaId: string; barbeiroId?: string }) {
+export async function createFixedClient(payload: Record<string, any>, { negocioId, profissionalId }: { negocioId: string; profissionalId?: string }) {
 	const row = {
-		barbearia_id: barbeariaId,
-		barbeiro_id: barbeiroId,
+		negocio_id: negocioId,
+		profissional_id: profissionalId,
 		nome: payload.name,
 		telefone: payload.phone || null,
 		observacoes: payload.notes || null,
 		intervalo_dias: Number(payload.interval_days || 15),
-		pacote_total_cortes: Number(payload.package_total_cuts ?? 4),
+		pacote_total_usos: Number(payload.package_total_cuts ?? 4),
 		ativo: true,
 	};
 	const { data, error } = await supabase
 		.from("clientes")
 		.insert(row)
-		.select("*, cliente_cortes(*,agendamentos(id,hora,status_pagamento,forma_pagamento_id,data_pagamento,prazo_fiado_data)), barbeiros(nome), agendamentos(id,data,hora,status_atendimento)")
+		.select("*, cliente_usos(*,agendamentos(id,hora,status_pagamento,forma_pagamento_id,data_pagamento,prazo_fiado_data)), profissionais(nome), agendamentos(id,data,hora,status_atendimento)")
 		.single();
 	if (error) throw error;
 	return toClientApi(data);
 }
 
-export async function updateFixedClient(id: string, updates: Record<string, any>, { barbeariaId, barbeiroId }: { barbeariaId: string; barbeiroId?: string }) {
+export async function updateFixedClient(id: string, updates: Record<string, any>, { negocioId, profissionalId }: { negocioId: string; profissionalId?: string }) {
 	let query = supabase
 		.from("clientes")
 		.update(toClientDatabase(updates))
 		.eq("id", id)
-		.eq("barbearia_id", barbeariaId);
-	if (barbeiroId) query = query.eq("barbeiro_id", barbeiroId);
+		.eq("negocio_id", negocioId);
+	if (profissionalId) query = query.eq("profissional_id", profissionalId);
 	const { data, error } = await query
-		.select("*, cliente_cortes(*,agendamentos(id,hora,status_pagamento,forma_pagamento_id,data_pagamento,prazo_fiado_data)), barbeiros(nome), agendamentos(id,data,hora,status_atendimento)")
+		.select("*, cliente_usos(*,agendamentos(id,hora,status_pagamento,forma_pagamento_id,data_pagamento,prazo_fiado_data)), profissionais(nome), agendamentos(id,data,hora,status_atendimento)")
 		.single();
 	if (error) throw error;
 	return toClientApi(data);
 }
 
-export async function removeFixedClient(id: string, { barbeariaId, barbeiroId }: { barbeariaId: string; barbeiroId?: string }) {
+export async function removeFixedClient(id: string, { negocioId, profissionalId }: { negocioId: string; profissionalId?: string }) {
 	let query = supabase
 		.from("clientes")
 		.update({ ativo: false })
 		.eq("id", id)
-		.eq("barbearia_id", barbeariaId);
-	if (barbeiroId) query = query.eq("barbeiro_id", barbeiroId);
+		.eq("negocio_id", negocioId);
+	if (profissionalId) query = query.eq("profissional_id", profissionalId);
 	const { error } = await query;
 	if (error) throw error;
 	return true;
 }
 
-export async function createClientCut(clientId: string, payload: Record<string, any>, { barbeariaId }: { barbeariaId: string }) {
+export async function createClientCut(clientId: string, payload: Record<string, any>, { negocioId }: { negocioId: string }) {
 	const row = {
 		cliente_id: clientId,
-		barbearia_id: barbeariaId,
+		negocio_id: negocioId,
 		data: payload.date,
 		pago: Boolean(payload.paid),
 		valor: Number(payload.value || 0),
@@ -276,7 +276,7 @@ export async function createClientCut(clientId: string, payload: Record<string, 
 		agendamento_id: payload.agendamento_id || null,
 	};
 	const { data, error } = await supabase
-		.from("cliente_cortes")
+		.from("cliente_usos")
 		.insert(row)
 		.select("*,agendamentos(id,hora,status_pagamento,forma_pagamento_id,data_pagamento,prazo_fiado_data)")
 		.single();
@@ -284,13 +284,13 @@ export async function createClientCut(clientId: string, payload: Record<string, 
 	return toCutApi(data);
 }
 
-export async function findClientCutById(clientId: string, cutId: string, { barbeariaId }: { barbeariaId: string }) {
+export async function findClientCutById(clientId: string, cutId: string, { negocioId }: { negocioId: string }) {
 	const { data, error } = await supabase
-		.from("cliente_cortes")
+		.from("cliente_usos")
 		.select("*,agendamentos(id,hora,status_pagamento,forma_pagamento_id,data_pagamento,prazo_fiado_data)")
 		.eq("id", cutId)
 		.eq("cliente_id", clientId)
-		.eq("barbearia_id", barbeariaId)
+		.eq("negocio_id", negocioId)
 		.maybeSingle();
 	if (error) throw error;
 	return data ? toCutApi(data) : null;
@@ -300,47 +300,47 @@ export async function updateClientCut(
 	clientId: string,
 	cutId: string,
 	updates: Record<string, any>,
-	{ barbeariaId }: { barbeariaId: string },
+	{ negocioId }: { negocioId: string },
 ) {
 	const { data, error } = await supabase
-		.from("cliente_cortes")
+		.from("cliente_usos")
 		.update(toCutDatabase(updates))
 		.eq("id", cutId)
 		.eq("cliente_id", clientId)
-		.eq("barbearia_id", barbeariaId)
+		.eq("negocio_id", negocioId)
 		.select("*,agendamentos(id,hora,status_pagamento,forma_pagamento_id,data_pagamento,prazo_fiado_data)")
 		.single();
 	if (error) throw error;
 	return toCutApi(data);
 }
 
-export async function removeClientCut(clientId: string, cutId: string, { barbeariaId }: { barbeariaId: string }) {
+export async function removeClientCut(clientId: string, cutId: string, { negocioId }: { negocioId: string }) {
 	const { error } = await supabase
-		.from("cliente_cortes")
+		.from("cliente_usos")
 		.delete()
 		.eq("id", cutId)
 		.eq("cliente_id", clientId)
-		.eq("barbearia_id", barbeariaId);
+		.eq("negocio_id", negocioId);
 	if (error) throw error;
 	return true;
 }
 
-export async function findWaitlist({ barbeariaId, barbeiroId }: { barbeariaId: string; barbeiroId?: string }) {
+export async function findWaitlist({ negocioId, profissionalId }: { negocioId: string; profissionalId?: string }) {
 	let query = supabase
 		.from("lista_espera")
-		.select("*, barbeiros(nome)")
-		.eq("barbearia_id", barbeariaId)
+		.select("*, profissionais(nome)")
+		.eq("negocio_id", negocioId)
 		.eq("status", "aguardando");
-	if (barbeiroId) query = query.eq("barbeiro_id", barbeiroId);
+	if (profissionalId) query = query.eq("profissional_id", profissionalId);
 	const { data, error } = await query.order("criado_em", { ascending: true });
 	if (error) throw error;
 	return (data || []).map(toWaitlistApi);
 }
 
-export async function createWaitlistEntry(payload: Record<string, any>, { barbeariaId, barbeiroId }: { barbeariaId: string; barbeiroId?: string }) {
+export async function createWaitlistEntry(payload: Record<string, any>, { negocioId, profissionalId }: { negocioId: string; profissionalId?: string }) {
 	const row = {
-		barbearia_id: barbeariaId,
-		barbeiro_id: barbeiroId,
+		negocio_id: negocioId,
+		profissional_id: profissionalId,
 		nome: payload.name,
 		telefone: payload.phone || null,
 		preferencia: payload.preference || null,
@@ -350,43 +350,43 @@ export async function createWaitlistEntry(payload: Record<string, any>, { barbea
 	const { data, error } = await supabase
 		.from("lista_espera")
 		.insert(row)
-		.select("*, barbeiros(nome)")
+		.select("*, profissionais(nome)")
 		.single();
 	if (error) throw error;
 	return toWaitlistApi(data);
 }
 
-export async function findWaitlistEntryById(id: string, { barbeariaId, barbeiroId }: { barbeariaId: string; barbeiroId?: string }) {
+export async function findWaitlistEntryById(id: string, { negocioId, profissionalId }: { negocioId: string; profissionalId?: string }) {
 	let query = supabase
 		.from("lista_espera")
-		.select("*, barbeiros(nome)")
+		.select("*, profissionais(nome)")
 		.eq("id", id)
-		.eq("barbearia_id", barbeariaId);
-	if (barbeiroId) query = query.eq("barbeiro_id", barbeiroId);
+		.eq("negocio_id", negocioId);
+	if (profissionalId) query = query.eq("profissional_id", profissionalId);
 	const { data, error } = await query.maybeSingle();
 	if (error) throw error;
 	return data ? toWaitlistApi(data) : null;
 }
 
-export async function updateWaitlistEntry(id: string, updates: Record<string, any>, { barbeariaId, barbeiroId }: { barbeariaId: string; barbeiroId?: string }) {
+export async function updateWaitlistEntry(id: string, updates: Record<string, any>, { negocioId, profissionalId }: { negocioId: string; profissionalId?: string }) {
 	let query = supabase
 		.from("lista_espera")
 		.update(toWaitlistDatabase(updates))
 		.eq("id", id)
-		.eq("barbearia_id", barbeariaId);
-	if (barbeiroId) query = query.eq("barbeiro_id", barbeiroId);
-	const { data, error } = await query.select("*, barbeiros(nome)").single();
+		.eq("negocio_id", negocioId);
+	if (profissionalId) query = query.eq("profissional_id", profissionalId);
+	const { data, error } = await query.select("*, profissionais(nome)").single();
 	if (error) throw error;
 	return toWaitlistApi(data);
 }
 
-export async function removeWaitlistEntry(id: string, { barbeariaId, barbeiroId }: { barbeariaId: string; barbeiroId?: string }) {
+export async function removeWaitlistEntry(id: string, { negocioId, profissionalId }: { negocioId: string; profissionalId?: string }) {
 	let query = supabase
 		.from("lista_espera")
 		.update({ status: "cancelado" })
 		.eq("id", id)
-		.eq("barbearia_id", barbeariaId);
-	if (barbeiroId) query = query.eq("barbeiro_id", barbeiroId);
+		.eq("negocio_id", negocioId);
+	if (profissionalId) query = query.eq("profissional_id", profissionalId);
 	const { error } = await query;
 	if (error) throw error;
 	return true;

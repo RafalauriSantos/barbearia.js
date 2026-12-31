@@ -102,9 +102,9 @@ function toApi(row: any) {
 		services,
 		products,
 		prazo_date: row.prazo_fiado_data,
-		barber_name: row.barbeiros?.nome,
-		barbearia_id: row.barbearia_id,
-		barbeiro_id: row.barbeiro_id,
+		profissional_name: row.profissionais?.nome,
+		negocio_id: row.negocio_id,
+		profissional_id: row.profissional_id,
 		cliente_id: row.cliente_id || null,
 		forma_pagamento_id: row.forma_pagamento_id,
 		payment_method_id: row.forma_pagamento_id,
@@ -154,8 +154,8 @@ function toAppointmentDatabase(payload: Record<string, any>) {
 		...(payload.net_value !== undefined ?
 			{ valor_liquido: Number(payload.net_value || 0) }
 		:	{}),
-		...(payload.barbeiro_id !== undefined ?
-			{ barbeiro_id: payload.barbeiro_id || null }
+		...(payload.profissional_id !== undefined ?
+			{ profissional_id: payload.profissional_id || null }
 		:	{}),
 		...(payload.cliente_id !== undefined ?
 			{ cliente_id: payload.cliente_id || null }
@@ -188,7 +188,7 @@ function mapAtomicError(error: any) {
 		return new AppError(
 			400,
 			"CATALOG_ITEM_INVALID",
-			"Servico ou produto invalido para esta barbearia.",
+			"Servico ou produto invalido para este negocio.",
 		);
 	}
 	if (
@@ -216,29 +216,29 @@ async function saveAtomic({ appointment, services, products, userId }: any) {
 	return data;
 }
 
-export async function findAll({ date, barbeariaId, barbeiroId }: { date?: string; barbeariaId: string; barbeiroId?: string }) {
+export async function findAll({ date, negocioId, profissionalId }: { date?: string; negocioId: string; profissionalId?: string }) {
 	let query = supabase
 		.from("agendamentos")
 		.select(
-			"*, agendamento_servicos(*), agendamento_produtos(*), barbeiros(nome), formas_pagamento(codigo,nome)",
+			"*, agendamento_servicos(*), agendamento_produtos(*), profissionais(nome), formas_pagamento(codigo,nome)",
 		)
-		.eq("barbearia_id", barbeariaId);
+		.eq("negocio_id", negocioId);
 	if (date) query = query.eq("data", date);
-	if (barbeiroId) query = query.eq("barbeiro_id", barbeiroId);
+	if (profissionalId) query = query.eq("profissional_id", profissionalId);
 
 	const { data, error } = await query.order("data", { ascending: true });
 	if (error) throw error;
 	return (data || []).map(toApi);
 }
 
-export async function findById(id: string, { barbeariaId }: { barbeariaId?: string } = {}) {
+export async function findById(id: string, { negocioId }: { negocioId?: string } = {}) {
 	let query = supabase
 		.from("agendamentos")
 		.select(
-			"*, agendamento_servicos(*), agendamento_produtos(*), barbeiros(nome), formas_pagamento(codigo,nome)",
+			"*, agendamento_servicos(*), agendamento_produtos(*), profissionais(nome), formas_pagamento(codigo,nome)",
 		)
 		.eq("id", id);
-	if (barbeariaId) query = query.eq("barbearia_id", barbeariaId);
+	if (negocioId) query = query.eq("negocio_id", negocioId);
 
 	const { data, error } = await query.single();
 	if (error && error.code !== "PGRST116") throw error;
@@ -246,14 +246,14 @@ export async function findById(id: string, { barbeariaId }: { barbeariaId?: stri
 }
 
 export async function findConflict({
-	barbeariaId,
-	barbeiroId,
+	negocioId,
+	profissionalId,
 	date,
 	time,
 	excludeId,
 }: {
-	barbeariaId: string;
-	barbeiroId: string;
+	negocioId: string;
+	profissionalId: string;
 	date: string;
 	time: string;
 	excludeId?: string;
@@ -261,8 +261,8 @@ export async function findConflict({
 	let query = supabase
 		.from("agendamentos")
 		.select("id")
-		.eq("barbearia_id", barbeariaId)
-		.eq("barbeiro_id", barbeiroId)
+		.eq("negocio_id", negocioId)
+		.eq("profissional_id", profissionalId)
 		.eq("data", date)
 		.eq("hora", time)
 		.neq("status_atendimento", "cancelado");
@@ -274,7 +274,7 @@ export async function findConflict({
 
 export async function create(
 	payload: Record<string, any>,
-	{ barbeariaId, barbeiroId, userId }: { barbeariaId: string; barbeiroId?: string; userId?: string } = { barbeariaId: "" },
+	{ negocioId, profissionalId, userId }: { negocioId: string; profissionalId?: string; userId?: string } = { negocioId: "" },
 ) {
 	const { items: serviceItems } = normalizeServices(payload);
 	const { items: productItems } = normalizeProducts(payload);
@@ -283,8 +283,8 @@ export async function create(
 		payload.value !== undefined ? Number(payload.value) : itemsTotal;
 	const appointment = {
 		id: payload.id || randomUUID(),
-		barbearia_id: barbeariaId,
-		barbeiro_id: barbeiroId,
+		negocio_id: negocioId,
+		profissional_id: profissionalId,
 		...toAppointmentDatabase({ ...payload, value: manualValue }),
 		status_pagamento: paymentStatusToDatabase(payload.status),
 		valor_manual: Number(manualValue || 0),
@@ -297,10 +297,10 @@ export async function create(
 		products: toAtomicItems(productItems),
 		userId,
 	});
-	return findById(appointmentId, { barbeariaId });
+	return findById(appointmentId, { negocioId });
 }
 
-export async function update(id: string, updates: Record<string, any>, { barbeariaId, userId }: { barbeariaId: string; userId?: string } = { barbeariaId: "" }) {
+export async function update(id: string, updates: Record<string, any>, { negocioId, userId }: { negocioId: string; userId?: string } = { negocioId: "" }) {
 	const { provided: servicesProvided, items: serviceItems } =
 		normalizeServices(updates);
 	const { provided: productsProvided, items: productItems } =
@@ -316,20 +316,20 @@ export async function update(id: string, updates: Record<string, any>, { barbear
 	const appointmentId = await saveAtomic({
 		appointment: {
 			id,
-			barbearia_id: barbeariaId,
+			negocio_id: negocioId,
 			...toAppointmentDatabase(payloadWithValue),
 		},
 		services: servicesProvided ? toAtomicItems(serviceItems) : null,
 		products: productsProvided ? toAtomicItems(productItems) : null,
 		userId,
 	});
-	return findById(appointmentId, { barbeariaId });
+	return findById(appointmentId, { negocioId });
 }
 
-export async function remove(id: string, { barbeariaId }: { barbeariaId: string }) {
+export async function remove(id: string, { negocioId }: { negocioId: string }) {
 	const { error } = await supabase.rpc("excluir_agendamento_atomico", {
 		p_agendamento_id: id,
-		p_barbearia_id: barbeariaId,
+		p_negocio_id: negocioId,
 	});
 	if (error) throw mapAtomicError(error);
 	return true;

@@ -52,12 +52,12 @@ t.test("POST /auth/register creates a user", (t) =>
 		t.match(body.verificationCode, /^\d{6}$/);
 		t.notOk(body.verificationUrl);
 
-		// create_workspace: o produto criou barbearia e barbeiro dono para o usuário novo.
-		const shops = await sql("SELECT id FROM barbearias WHERE usuario_dono_id = $1", [body.user.id]);
+		// create_workspace: o produto criou negocio e profissional dono para o usuário novo.
+		const shops = await sql("SELECT id FROM negocios WHERE usuario_dono_id = $1", [body.user.id]);
 		t.equal(shops.length, 1, "workspace criado");
-		const barbers = await sql("SELECT cargo FROM barbeiros WHERE usuario_id = $1 AND barbearia_id = $2", [body.user.id, shops[0].id]);
-		t.equal(barbers.length, 1);
-		t.equal(barbers[0].cargo, "dono");
+		const profissionais = await sql("SELECT cargo FROM profissionais WHERE usuario_id = $1 AND negocio_id = $2", [body.user.id, shops[0].id]);
+		t.equal(profissionais.length, 1);
+		t.equal(profissionais[0].cargo, "dono");
 		// O código devolvido é o que ficou guardado (só o hash) para o usuário.
 		const codes = await sql("SELECT code_hash FROM email_verification_codes WHERE user_id = $1 AND usado_em IS NULL", [body.user.id]);
 		t.same(codes.map((c) => c.code_hash), [hashCode(body.verificationCode)]);
@@ -77,20 +77,20 @@ t.test("GET /auth/me returns current user from token", (t) =>
 		t.equal(body.nome, "Renan");
 		t.equal(body.email, owner.email);
 		t.equal(body.role, "admin");
-		t.equal(body.barbearia_id, shop.id);
-		// Dono real: o produto vincula (cria) o barbeiro "dono" na primeira leitura, então barbeiro_id é o dele, não null.
-		const ownerBarber = await sql("SELECT id FROM barbeiros WHERE usuario_id = $1 AND barbearia_id = $2", [owner.id, shop.id]);
-		t.equal(ownerBarber.length, 1);
-		t.equal(body.barbeiro_id, ownerBarber[0].id);
+		t.equal(body.negocio_id, shop.id);
+		// Dono real: o produto vincula (cria) o profissional "dono" na primeira leitura, então profissional_id é o dele, não null.
+		const ownerProfissional = await sql("SELECT id FROM profissionais WHERE usuario_id = $1 AND negocio_id = $2", [owner.id, shop.id]);
+		t.equal(ownerProfissional.length, 1);
+		t.equal(body.profissional_id, ownerProfissional[0].id);
 		t.notOk(body.password_hash);
 		t.notOk(body.senha_hash);
 
-		// Usuário sem barbearia nem barbeiro: os campos vêm nulos (o null original).
-		const loner = await fx.createUser(ctx, { nome: "Sem Barbearia" });
+		// Usuário sem negocio nem profissional: os campos vêm nulos (o null original).
+		const loner = await fx.createUser(ctx, { nome: "Sem Negocio" });
 		const lonerMe = JSON.parse((await app.inject({ method: "GET", url: "/auth/me", headers: await fx.loginAs(app, loner) })).payload);
 		t.equal(lonerMe.role, "admin");
-		t.equal(lonerMe.barbearia_id, null);
-		t.equal(lonerMe.barbeiro_id, null);
+		t.equal(lonerMe.negocio_id, null);
+		t.equal(lonerMe.profissional_id, null);
 	}),
 );
 

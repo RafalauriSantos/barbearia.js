@@ -1,5 +1,5 @@
 const AppointmentsRepository = require("../repositories/appointmentsRepository");
-const BarbersRepository = require("../repositories/barbersRepository");
+const ProfissionaisRepository = require("../repositories/profissionaisRepository");
 const PaymentMethodsRepository = require("../repositories/paymentMethodsRepository");
 const ClientsRepository = require("../repositories/clientsRepository");
 const ServicesRepository = require("../repositories/servicesRepository");
@@ -41,7 +41,7 @@ function resolveGrossValue(payload: Record<string, any>, fallbackAppointment?: a
 async function withPaymentSnapshot(
 	payload: Record<string, any>,
 	fallbackAppointment: any = null,
-	barbeariaId?: string,
+	negocioId?: string,
 ) {
 	const effectiveStatus =
 		payload.status !== undefined ? payload.status : fallbackAppointment?.status;
@@ -79,7 +79,7 @@ async function withPaymentSnapshot(
 	if (paymentMethodId) {
 		const paymentMethod = await PaymentMethodsRepository.findById(
 			paymentMethodId,
-			{ barbeariaId },
+			{ negocioId },
 		);
 		if (!paymentMethod || !paymentMethod.active) {
 			throw new AppError(
@@ -109,15 +109,15 @@ async function withPaymentSnapshot(
 	};
 }
 
-async function resolveCatalogItems(items: any[], repository: any, barbeariaId: string, type: string) {
+async function resolveCatalogItems(items: any[], repository: any, negocioId: string, type: string) {
 	return Promise.all(
 		(Array.isArray(items) ? items : []).map(async (item) => {
-			const catalogItem = await repository.findById(item.id, { barbeariaId });
+			const catalogItem = await repository.findById(item.id, { negocioId });
 			if (!catalogItem || catalogItem.active === false) {
 				throw new AppError(
 					400,
 					"CATALOG_ITEM_INVALID",
-					`${type} nao pertence a esta barbearia ou esta inativo.`,
+					`${type} nao pertence a este negocio ou esta inativo.`,
 				);
 			}
 
@@ -151,7 +151,7 @@ async function resolveCatalogItems(items: any[], repository: any, barbeariaId: s
 	);
 }
 
-async function withCanonicalCatalog(payload: Record<string, any>, barbeariaId: string, existing: any = null) {
+async function withCanonicalCatalog(payload: Record<string, any>, negocioId: string, existing: any = null) {
 	const servicesProvided =
 		Array.isArray(payload.services) || payload.service_id !== undefined;
 	const productsProvided = Array.isArray(payload.products);
@@ -167,7 +167,7 @@ async function withCanonicalCatalog(payload: Record<string, any>, barbeariaId: s
 			await resolveCatalogItems(
 				requestedServices || [],
 				ServicesRepository,
-				barbeariaId,
+				negocioId,
 				"Servico",
 			)
 		: 	existing?.services || [];
@@ -176,7 +176,7 @@ async function withCanonicalCatalog(payload: Record<string, any>, barbeariaId: s
 			await resolveCatalogItems(
 				payload.products,
 				ProductsRepository,
-				barbeariaId,
+				negocioId,
 				"Produto",
 			)
 		: 	existing?.products || [];
@@ -203,20 +203,20 @@ async function withCanonicalCatalog(payload: Record<string, any>, barbeariaId: s
 	};
 }
 
-async function assertClientAccess(clientId: string | null | undefined, user: any, targetBarberId: string) {
+async function assertClientAccess(clientId: string | null | undefined, user: any, targetProfissionalId: string) {
 	if (!clientId) return null;
 	const client = await ClientsRepository.findFixedClientById(clientId, {
-		barbeariaId: user.barbearia_id,
-		barbeiroId: user.role === "admin" ? null : user.barbeiro_id,
+		negocioId: user.negocio_id,
+		profissionalId: user.role === "admin" ? null : user.profissional_id,
 	});
 	if (!client) {
 		throw new AppError(404, "CLIENT_NOT_FOUND", "Cliente fixo nao encontrado.");
 	}
-	if (client.barbeiro_id && client.barbeiro_id !== targetBarberId) {
+	if (client.profissional_id && client.profissional_id !== targetProfissionalId) {
 		throw new AppError(
 			409,
-			"CLIENT_BARBER_MISMATCH",
-			"O cliente fixo pertence a outro barbeiro.",
+			"CLIENT_PROFISSIONAL_MISMATCH",
+			"O cliente fixo pertence a outro profissional.",
 		);
 	}
 	return client;
@@ -224,22 +224,22 @@ async function assertClientAccess(clientId: string | null | undefined, user: any
 
 async function assertNoScheduleConflict({
 	id,
-	barbeariaId,
-	barbeiroId,
+	negocioId,
+	profissionalId,
 	date,
 	time,
 }: {
 	id?: string;
-	barbeariaId: string;
-	barbeiroId: string;
+	negocioId: string;
+	profissionalId: string;
 	date: string;
 	time: string;
 }) {
-	if (!barbeiroId || !date || !time) return;
+	if (!profissionalId || !date || !time) return;
 	if (typeof AppointmentsRepository.findConflict !== "function") return;
 	const conflict = await AppointmentsRepository.findConflict({
-		barbeariaId,
-		barbeiroId,
+		negocioId,
+		profissionalId,
 		date,
 		time,
 		excludeId: id,
@@ -248,85 +248,85 @@ async function assertNoScheduleConflict({
 		throw new AppError(
 			409,
 			"APPOINTMENT_CONFLICT",
-			"Este barbeiro ja possui um agendamento nesse horario.",
+			"Este profissional ja possui um agendamento nesse horario.",
 		);
 	}
 }
 
-function assertBarbeariaContext(user: any) {
-	if (!user?.barbearia_id) {
+function assertNegocioContext(user: any) {
+	if (!user?.negocio_id) {
 		throw new AppError(
 			403,
-			"BARBEARIA_CONTEXT_REQUIRED",
-			"Usuario sem barbearia vinculada.",
+			"NEGOCIO_CONTEXT_REQUIRED",
+			"Usuario sem negocio vinculado.",
 		);
 	}
 }
 
-function assertBarberContext(user: any) {
-	if (!user?.barbeiro_id) {
+function assertProfissionalContext(user: any) {
+	if (!user?.profissional_id) {
 		throw new AppError(
 			403,
-			"BARBER_CONTEXT_REQUIRED",
-			"Usuario sem barbeiro vinculado.",
+			"PROFISSIONAL_CONTEXT_REQUIRED",
+			"Usuario sem profissional vinculado.",
 		);
 	}
 }
 
-async function assertBarberBelongsToShop(barbeiroId: string, barbeariaId: string) {
-	const barber = await BarbersRepository.findByIdInBarbearia(
-		barbeiroId,
-		barbeariaId,
+async function assertProfissionalBelongsToShop(profissionalId: string, negocioId: string) {
+	const profissional = await ProfissionaisRepository.findByIdInNegocio(
+		profissionalId,
+		negocioId,
 	);
-	if (!barber) {
+	if (!profissional) {
 		throw new AppError(
 			403,
-			"BARBER_FORBIDDEN",
-			"Barbeiro nao pertence a esta barbearia.",
+			"PROFISSIONAL_FORBIDDEN",
+			"Profissional nao pertence a este negocio.",
 		);
 	}
-	return barber;
+	return profissional;
 }
 
-async function resolveTargetBarber(user: any, payload: Record<string, any> = {}) {
-	assertBarbeariaContext(user);
+async function resolveTargetProfissional(user: any, payload: Record<string, any> = {}) {
+	assertNegocioContext(user);
 
 	if (!isAdmin(user)) {
-		assertBarberContext(user);
-		return user.barbeiro_id;
+		assertProfissionalContext(user);
+		return user.profissional_id;
 	}
 
-	const requestedBarberId = payload.barbeiro_id || user.barbeiro_id;
-	if (!requestedBarberId) {
+	const requestedProfissionalId = payload.profissional_id || user.profissional_id;
+	if (!requestedProfissionalId) {
 		throw new AppError(
 			400,
-			"BARBER_REQUIRED",
-			"Informe o barbeiro do atendimento.",
+			"PROFISSIONAL_REQUIRED",
+			"Informe o profissional do atendimento.",
 		);
 	}
 
-	await assertBarberBelongsToShop(requestedBarberId, user.barbearia_id);
-	return requestedBarberId;
+	await assertProfissionalBelongsToShop(requestedProfissionalId, user.negocio_id);
+	return requestedProfissionalId;
 }
 
 export async function listAppointments(
-	{ data, day_key, barbeiro_id, barber_id }: { data?: string; day_key?: string; barbeiro_id?: string; barber_id?: string } = {},
+	{ data, day_key, profissional_id }: { data?: string; day_key?: string; profissional_id?: string } = {},
 	user: any = {},
 ) {
-	assertBarbeariaContext(user);
+	assertNegocioContext(user);
 
-	let filterBarberId = barbeiro_id || barber_id;
+	let filterProfissionalId = profissional_id;
 	if (!isAdmin(user)) {
-		assertBarberContext(user);
-		filterBarberId = user.barbeiro_id;
-	} else if (filterBarberId) {
-		await assertBarberBelongsToShop(filterBarberId, user.barbearia_id);
+		assertProfissionalContext(user);
+		filterProfissionalId = user.profissional_id;
+	} else if (filterProfissionalId) {
+		await assertProfissionalBelongsToShop(filterProfissionalId, user.negocio_id);
 	}
 
 	return AppointmentsRepository.findAll({
 		date: data || day_key,
-		barbeariaId: user.barbearia_id,
-		barbeiroId: filterBarberId,
+		negocioId: user.negocio_id,
+		profissionalId: filterProfissionalId,
 	});
 }
 
@@ -336,32 +336,32 @@ export async function createAppointment(payload: Record<string, any>, user: any)
 		delete payload.payment_fee_value;
 		delete payload.payment_fee_percent;
 	}
-	const barbeiroId = await resolveTargetBarber(user, payload);
+	const profissionalId = await resolveTargetProfissional(user, payload);
 	const canonicalPayload = await withCanonicalCatalog(
 		payload,
-		user.barbearia_id,
+		user.negocio_id,
 	);
-	await assertClientAccess(canonicalPayload.cliente_id, user, barbeiroId);
+	await assertClientAccess(canonicalPayload.cliente_id, user, profissionalId);
 	await assertNoScheduleConflict({
-		barbeariaId: user.barbearia_id,
-		barbeiroId,
+		negocioId: user.negocio_id,
+		profissionalId,
 		date: canonicalPayload.data || canonicalPayload.day_key,
 		time: canonicalPayload.hora || canonicalPayload.time_slot,
 	});
 	const payloadWithPayment = await withPaymentSnapshot(
 		canonicalPayload,
 		null,
-		user.barbearia_id,
+		user.negocio_id,
 	);
 	const appointment = await AppointmentsRepository.create(
-		{ ...payloadWithPayment, barbeiro_id: barbeiroId },
-		{ barbeariaId: user.barbearia_id, barbeiroId, userId: user.id },
+		{ ...payloadWithPayment, profissional_id: profissionalId },
+		{ negocioId: user.negocio_id, profissionalId, userId: user.id },
 	);
 	return appointment;
 }
 
 export async function updateAppointment(id: string, updates: Record<string, any>, user: any) {
-	assertBarbeariaContext(user);
+	assertNegocioContext(user);
 
 	if (
 		updates &&
@@ -377,7 +377,7 @@ export async function updateAppointment(id: string, updates: Record<string, any>
 	}
 
 	const existing = await AppointmentsRepository.findById(id, {
-		barbeariaId: user.barbearia_id,
+		negocioId: user.negocio_id,
 	});
 	if (!existing) throw new AppError(404, "NOT_FOUND", "Appointment not found");
 
@@ -408,58 +408,58 @@ export async function updateAppointment(id: string, updates: Record<string, any>
 
 	let payload = updates;
 	if (!isAdmin(user)) {
-		assertBarberContext(user);
-		if (existing.barbeiro_id !== user.barbeiro_id) {
+		assertProfissionalContext(user);
+		if (existing.profissional_id !== user.profissional_id) {
 			throw new AppError(
 				403,
 				"APPOINTMENT_FORBIDDEN",
-				"Voce nao pode editar atendimento de outro barbeiro.",
+				"Voce nao pode editar atendimento de outro profissional.",
 			);
 		}
-		payload = { ...updates, barbeiro_id: user.barbeiro_id };
-	} else if (updates && updates.barbeiro_id) {
-		await assertBarberBelongsToShop(updates.barbeiro_id, user.barbearia_id);
+		payload = { ...updates, profissional_id: user.profissional_id };
+	} else if (updates && updates.profissional_id) {
+		await assertProfissionalBelongsToShop(updates.profissional_id, user.negocio_id);
 	}
 
-	payload = await withCanonicalCatalog(payload, user.barbearia_id, existing);
-	payload = await withPaymentSnapshot(payload, existing, user.barbearia_id);
-	const targetBarberId = payload.barbeiro_id || existing.barbeiro_id;
-	await assertClientAccess(payload.cliente_id ?? existing.cliente_id, user, targetBarberId);
+	payload = await withCanonicalCatalog(payload, user.negocio_id, existing);
+	payload = await withPaymentSnapshot(payload, existing, user.negocio_id);
+	const targetProfissionalId = payload.profissional_id || existing.profissional_id;
+	await assertClientAccess(payload.cliente_id ?? existing.cliente_id, user, targetProfissionalId);
 	await assertNoScheduleConflict({
 		id,
-		barbeariaId: user.barbearia_id,
-		barbeiroId: targetBarberId,
+		negocioId: user.negocio_id,
+		profissionalId: targetProfissionalId,
 		date: payload.data || payload.day_key || existing.day_key,
 		time: payload.hora || payload.time_slot || existing.time_slot,
 	});
 
 	const appointment = await AppointmentsRepository.update(id, payload, {
-		barbeariaId: user.barbearia_id,
+		negocioId: user.negocio_id,
 		userId: user.id,
 	});
 	return appointment;
 }
 
 export async function deleteAppointment(id: string, user: any) {
-	assertBarbeariaContext(user);
+	assertNegocioContext(user);
 
 	const existing = await AppointmentsRepository.findById(id, {
-		barbeariaId: user.barbearia_id,
+		negocioId: user.negocio_id,
 	});
 	if (!existing) throw new AppError(404, "NOT_FOUND", "Appointment not found");
 	if (!isAdmin(user)) {
-		assertBarberContext(user);
-		if (existing.barbeiro_id !== user.barbeiro_id) {
+		assertProfissionalContext(user);
+		if (existing.profissional_id !== user.profissional_id) {
 			throw new AppError(
 				403,
 				"APPOINTMENT_FORBIDDEN",
-				"Voce nao pode excluir atendimento de outro barbeiro.",
+				"Voce nao pode excluir atendimento de outro profissional.",
 			);
 		}
 	}
 
 	await AppointmentsRepository.remove(id, {
-		barbeariaId: user.barbearia_id,
+		negocioId: user.negocio_id,
 		userId: user.id,
 	});
 	return true;

@@ -1,11 +1,11 @@
-export type UserRole = "admin" | "barber";
+export type UserRole = "admin" | "profissional";
 
 export interface User {
 	id: string;
 	email: string;
 	nome: string;
 	role: UserRole;
-	barbearia_id: string;
+	negocio_id: string;
 	foto_url?: string | null;
 	tentativas_login_falhas?: number;
 	bloqueado_ate?: string | null;
@@ -19,7 +19,7 @@ export interface Appointment {
 	id: string;
 	client_name: string;
 	client_phone?: string;
-	barber_id: string;
+	profissional_id: string;
 	time_slot: string;
 	value: number;
 	status: AppointmentStatus;
@@ -35,7 +35,7 @@ export interface ClientRecord {
 	id: string;
 	nome: string;
 	telefone?: string;
-	barbeiro_id?: string;
+	profissional_id?: string;
 	tipo_corte?: string;
 	dia_corte_fixo?: number | null;
 	observacao?: string;
@@ -52,7 +52,7 @@ export interface Expense {
 	data: string;
 	categoria?: string;
 	responsavel_id?: string;
-	barbearia_id?: string;
+	negocio_id?: string;
 	created_at?: string;
 }
 

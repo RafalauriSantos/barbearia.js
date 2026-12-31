@@ -12,8 +12,8 @@ Recently, the infrastructure underwent a deep architectural migration from Fasti
 - **Autenticação & Segurança:** Cadastro, login com suporte a Bcryptjs/Argon2id, verificação de e-mail por código (OTP), recuperação de senha e suporte a Turnstile anti-bot.
 - **Catálogo & Estoque:** Gerenciamento completo de catálogo de serviços e estoque de produtos.
 - **Controle Financeiro:** Despesas, contas a receber, contas de fornecedores e resumo financeiro diário ("Recebido" e "A cobrar").
-- **Multi-Tenant & Equipe:** Gestão de barbeiros, convites para equipe e isolamento estrito de dados por barbearia (`barbearia_id`).
-- **Editor de Avatares:** Fotos de perfil dos barbeiros com crop/enquadramento integrado.
+- **Multi-Tenant & Equipe:** Gestão de profissionais, convites para equipe e isolamento estrito de dados por negócio (`negocio_id`).
+- **Editor de Avatares:** Fotos de perfil dos profissionais com crop/enquadramento integrado.
 - **Redesign da Agenda (`agenda-compacta-v3`):** Layout ultra-compacto (44px), gestos interativos de swipe (Fiado / Pago) e suporte a Dark/Light Theme.
 - **Navegação Instantânea PWA (0ms delay):** Restauração automática da última sessão e aba visitada ao abrir o PWA instalado.
 - **Arquitetura de Modais via React Portal:** Modais via `ReactDOM.createPortal` com Focus Trap, trava de scroll e suporte a teclados mobile (iOS Safari / Android).
@@ -77,7 +77,7 @@ Recently, the infrastructure underwent a deep architectural migration from Fasti
 | Tier | Endpoints Protegidos | Limite | Código de Resposta |
 |---|---|---|---|
 | **Strict Tier** (`AUTH_LIMITER`) | `/auth/login`, `/auth/register`, `/auth/forgot-password`, `/auth/verify-code`, `/auth/resend-code`, `/auth/reset-password` | 15 req / min | `AUTH_RATE_LIMIT_EXCEEDED` (HTTP 429) |
-| **Global Tier** (`GLOBAL_LIMITER`) | Todos os demais endpoints (`/agendamentos`, `/services`, `/products`, `/barbers`, `/profile`, `/financial`, etc.) | 100 req / min | `GLOBAL_RATE_LIMIT_EXCEEDED` (HTTP 429) |
+| **Global Tier** (`GLOBAL_LIMITER`) | Todos os demais endpoints (`/agendamentos`, `/services`, `/products`, `/profissionais`, `/profile`, `/financial`, etc.) | 100 req / min | `GLOBAL_RATE_LIMIT_EXCEEDED` (HTTP 429) |
 
 ---
 

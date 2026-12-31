@@ -2,10 +2,10 @@ const SupplierPayablesRepository = require("../repositories/supplierPayablesRepo
 import { AppError } from "../lib/errors";
 
 function contextFor(user: any) {
-	if (!user?.barbearia_id || user.role !== "admin") {
+	if (!user?.negocio_id || user.role !== "admin") {
 		throw new AppError(403, "SUPPLIER_PAYABLES_FORBIDDEN", "Apenas o administrador pode gerenciar fornecedores.");
 	}
-	return { barbeariaId: user.barbearia_id };
+	return { negocioId: user.negocio_id };
 }
 
 export async function list(query: Record<string, any> = {}, user: any) {
@@ -33,8 +33,8 @@ export async function pay(id: string, payload: Record<string, any>, user: any) {
 export async function createPurchase(payload: Record<string, any>, user: any) {
 	const context = contextFor(user);
 	return SupplierPayablesRepository.createPurchase(payload, {
-		barbeariaId: context.barbeariaId,
-		barbeiroId: user.barbeiro_id || null,
+		negocioId: context.negocioId,
+		profissionalId: user.profissional_id || null,
 	});
 }
 

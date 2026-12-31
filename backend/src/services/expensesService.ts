@@ -2,19 +2,19 @@ const ExpensesRepository = require("../repositories/expensesRepository");
 const AuditService = require("./auditService");
 import { AppError } from "../lib/errors";
 
-function getBarbeariaContext(user: any) {
-	if (!user?.barbearia_id) {
+function getNegocioContext(user: any) {
+	if (!user?.negocio_id) {
 		throw new AppError(
 			403,
-			"BARBEARIA_CONTEXT_REQUIRED",
-			"Usuario sem barbearia vinculada.",
+			"NEGOCIO_CONTEXT_REQUIRED",
+			"Usuario sem negocio vinculado.",
 		);
 	}
-	return { barbeariaId: user.barbearia_id };
+	return { negocioId: user.negocio_id };
 }
 
 function assertAdminContext(user: any) {
-	const context = getBarbeariaContext(user);
+	const context = getNegocioContext(user);
 	if (user.role !== "admin") {
 		throw new AppError(
 			403,
@@ -34,7 +34,7 @@ export async function listExpenses({ date, start_date, end_date }: { date?: stri
 		date,
 		startDate,
 		endDate,
-		...getBarbeariaContext(user),
+		...getNegocioContext(user),
 	});
 }
 

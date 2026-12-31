@@ -69,21 +69,21 @@ async function ensureBucket(): Promise<void> {
 	bucketReady = true;
 }
 
-export interface UploadBarberAvatarPayload {
-	barbeariaId: string;
-	barbeiroId: string;
+export interface UploadProfissionalAvatarPayload {
+	negocioId: string;
+	profissionalId: string;
 	dataUrl: string;
 }
 
-export async function uploadBarberAvatar({
-	barbeariaId,
-	barbeiroId,
+export async function uploadProfissionalAvatar({
+	negocioId,
+	profissionalId,
 	dataUrl,
-}: UploadBarberAvatarPayload): Promise<string> {
+}: UploadProfissionalAvatarPayload): Promise<string> {
 	const { buffer, mimeType, extension } = parseDataUrl(dataUrl);
 	await ensureBucket();
 
-	const filePath = `${barbeariaId}/${barbeiroId}/${randomUUID()}.${extension}`;
+	const filePath = `${negocioId}/${profissionalId}/${randomUUID()}.${extension}`;
 	const { error } = await supabase.storage
 		.from(env.AVATAR_BUCKET)
 		.upload(filePath, buffer, {
@@ -101,5 +101,5 @@ export async function uploadBarberAvatar({
 	return data.publicUrl;
 }
 
-if (typeof module !== "undefined" && module.exports) { module.exports = { uploadBarberAvatar }; }
-export default { uploadBarberAvatar };
+if (typeof module !== "undefined" && module.exports) { module.exports = { uploadProfissionalAvatar }; }
+export default { uploadProfissionalAvatar };

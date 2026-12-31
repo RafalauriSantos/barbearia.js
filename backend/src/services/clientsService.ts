@@ -1,45 +1,45 @@
 const ClientsRepository = require("../repositories/clientsRepository");
-const BarbersRepository = require("../repositories/barbersRepository");
+const ProfissionaisRepository = require("../repositories/profissionaisRepository");
 const AppointmentsService = require("./appointmentsService");
 const AuditService = require("./auditService");
 import { AppError } from "../lib/errors";
 
-function getBarbeariaContext(user: any, requestedBarberId?: string) {
-	if (!user?.barbearia_id) {
+function getNegocioContext(user: any, requestedProfissionalId?: string) {
+	if (!user?.negocio_id) {
 		throw new AppError(
 			403,
-			"BARBEARIA_CONTEXT_REQUIRED",
-			"Usuario sem barbearia vinculada.",
+			"NEGOCIO_CONTEXT_REQUIRED",
+			"Usuario sem negocio vinculado.",
 		);
 	}
-	if (user.role !== "admin" && !user.barbeiro_id) {
+	if (user.role !== "admin" && !user.profissional_id) {
 		throw new AppError(
 			403,
-			"BARBER_CONTEXT_REQUIRED",
-			"Usuario sem barbeiro vinculado.",
+			"PROFISSIONAL_CONTEXT_REQUIRED",
+			"Usuario sem profissional vinculado.",
 		);
 	}
 	return {
-		barbeariaId: user.barbearia_id,
-		barbeiroId: user.role === "admin" ? requestedBarberId || null : user.barbeiro_id,
+		negocioId: user.negocio_id,
+		profissionalId: user.role === "admin" ? requestedProfissionalId || null : user.profissional_id,
 	};
 }
 
-async function getWriteContext(user: any, requestedBarberId?: string) {
-	const context = getBarbeariaContext(user);
-	const barbeiroId =
-		user.role === "admin" ? requestedBarberId || user.barbeiro_id : user.barbeiro_id;
-	if (!barbeiroId) {
-		throw new AppError(400, "BARBER_REQUIRED", "Informe o barbeiro responsavel.");
+async function getWriteContext(user: any, requestedProfissionalId?: string) {
+	const context = getNegocioContext(user);
+	const profissionalId =
+		user.role === "admin" ? requestedProfissionalId || user.profissional_id : user.profissional_id;
+	if (!profissionalId) {
+		throw new AppError(400, "PROFISSIONAL_REQUIRED", "Informe o profissional responsavel.");
 	}
-	const barber = await BarbersRepository.findByIdInBarbearia(
-		barbeiroId,
-		context.barbeariaId,
+	const profissional = await ProfissionaisRepository.findByIdInNegocio(
+		profissionalId,
+		context.negocioId,
 	);
-	if (!barber) {
-		throw new AppError(403, "BARBER_FORBIDDEN", "Barbeiro nao pertence a esta barbearia.");
+	if (!profissional) {
+		throw new AppError(403, "PROFISSIONAL_FORBIDDEN", "Profissional nao pertence a este negocio.");
 	}
-	return { ...context, barbeiroId };
+	return { ...context, profissionalId };
 }
 
 async function ensureClient(clientId: string, context: any) {
@@ -50,7 +50,7 @@ async function ensureClient(clientId: string, context: any) {
 
 async function ensureClientCut(clientId: string, cutId: string, context: any) {
 	const cut = await ClientsRepository.findClientCutById(clientId, cutId, context);
-	if (!cut) throw new AppError(404, "NOT_FOUND", "Corte nao encontrado.");
+	if (!cut) throw new AppError(404, "NOT_FOUND", "Uso nao encontrado.");
 	return cut;
 }
 
@@ -64,7 +64,7 @@ async function ensureWaitlistEntry(id: string, context: any) {
 
 export async function listFixedClients(user: any, query: Record<string, any> = {}) {
 	return ClientsRepository.findFixedClients(
-		getBarbeariaContext(user, query.barbeiro_id),
+		getNegocioContext(user, query.profissional_id),
 	);
 }
 
@@ -78,7 +78,7 @@ function todayInSaoPaulo(): string {
 }
 
 export async function createFixedClient(payload: Record<string, any>, user: any) {
-	const context = await getWriteContext(user, payload.barbeiro_id);
+	const context = await getWriteContext(user, payload.profissional_id);
 	const client = await ClientsRepository.createFixedClient(payload, context);
 
 	await AuditService.logResourceChange({
@@ -97,7 +97,7 @@ export async function createFixedClient(payload: Record<string, any>, user: any)
 			{
 				client_name: client.name,
 				cliente_id: client.id,
-				barbeiro_id: context.barbeiroId,
+				profissional_id: context.profissionalId,
 				day_key: startDate,
 				time_slot: preferredTime,
 				status: "normal",
@@ -113,12 +113,12 @@ export async function createFixedClient(payload: Record<string, any>, user: any)
 }
 
 export async function updateFixedClient(id: string, payload: Record<string, any>, user: any) {
-	const context = getBarbeariaContext(user);
+	const context = getNegocioContext(user);
 	const existing = await ensureClient(id, context);
 	let updates = payload;
-	if (payload.barbeiro_id) {
-		const writeContext = await getWriteContext(user, payload.barbeiro_id);
-		updates = { ...payload, barbeiro_id: writeContext.barbeiroId };
+	if (payload.profissional_id) {
+		const writeContext = await getWriteContext(user, payload.profissional_id);
+		updates = { ...payload, profissional_id: writeContext.profissionalId };
 	}
 	const updated = await ClientsRepository.updateFixedClient(id, updates, context);
 
@@ -135,7 +135,7 @@ export async function updateFixedClient(id: string, payload: Record<string, any>
 }
 
 export async function deleteFixedClient(id: string, user: any) {
-	const context = getBarbeariaContext(user);
+	const context = getNegocioContext(user);
 	const existing = await ensureClient(id, context);
 	await ClientsRepository.removeFixedClient(id, context);
 
@@ -151,14 +151,14 @@ export async function deleteFixedClient(id: string, user: any) {
 }
 
 export async function createClientCut(clientId: string, payload: Record<string, any>, user: any) {
-	const context = getBarbeariaContext(user);
+	const context = getNegocioContext(user);
 	const client = await ensureClient(clientId, context);
 	const status = payload.status || (payload.paid ? "paid" : "normal");
 	const appointment = await AppointmentsService.createAppointment(
 		{
 			client_name: client.name,
 			cliente_id: client.id,
-			barbeiro_id: client.barbeiro_id,
+			profissional_id: client.profissional_id,
 			day_key: payload.date,
 			time_slot: payload.time || "09:00",
 			value: Number(payload.value || 0),
@@ -188,7 +188,7 @@ export async function createClientCut(clientId: string, payload: Record<string, 
 }
 
 export async function updateClientCut(clientId: string, cutId: string, payload: Record<string, any>, user: any) {
-	const context = getBarbeariaContext(user);
+	const context = getNegocioContext(user);
 	const client = await ensureClient(clientId, context);
 	const cut = await ensureClientCut(clientId, cutId, context);
 	const status =
@@ -214,7 +214,7 @@ export async function updateClientCut(clientId: string, cutId: string, payload: 
 			{
 				client_name: client.name,
 				cliente_id: client.id,
-				barbeiro_id: client.barbeiro_id,
+				profissional_id: client.profissional_id,
 				day_key: payload.date || cut.date,
 				time_slot: payload.time || cut.time || "09:00",
 				value: payload.value ?? cut.value,
@@ -242,7 +242,7 @@ export async function updateClientCut(clientId: string, cutId: string, payload: 
 }
 
 export async function deleteClientCut(clientId: string, cutId: string, user: any) {
-	const context = getBarbeariaContext(user);
+	const context = getNegocioContext(user);
 	await ensureClient(clientId, context);
 	const cut = await ensureClientCut(clientId, cutId, context);
 	if (cut.agendamento_id) {
@@ -254,22 +254,22 @@ export async function deleteClientCut(clientId: string, cutId: string, user: any
 
 export async function listWaitlist(user: any, query: Record<string, any> = {}) {
 	return ClientsRepository.findWaitlist(
-		getBarbeariaContext(user, query.barbeiro_id),
+		getNegocioContext(user, query.profissional_id),
 	);
 }
 
 export async function createWaitlistEntry(payload: Record<string, any>, user: any) {
-	const context = await getWriteContext(user, payload.barbeiro_id);
+	const context = await getWriteContext(user, payload.profissional_id);
 	return ClientsRepository.createWaitlistEntry(payload, context);
 }
 
 export async function updateWaitlistEntry(id: string, payload: Record<string, any>, user: any) {
-	const context = getBarbeariaContext(user);
+	const context = getNegocioContext(user);
 	await ensureWaitlistEntry(id, context);
 	let updates = payload;
-	if (payload.barbeiro_id) {
-		const writeContext = await getWriteContext(user, payload.barbeiro_id);
-		updates = { ...payload, barbeiro_id: writeContext.barbeiroId };
+	if (payload.profissional_id) {
+		const writeContext = await getWriteContext(user, payload.profissional_id);
+		updates = { ...payload, profissional_id: writeContext.profissionalId };
 	}
 	return ClientsRepository.updateWaitlistEntry(
 		id,
@@ -279,7 +279,7 @@ export async function updateWaitlistEntry(id: string, payload: Record<string, an
 }
 
 export async function deleteWaitlistEntry(id: string, user: any) {
-	const context = getBarbeariaContext(user);
+	const context = getNegocioContext(user);
 	await ensureWaitlistEntry(id, context);
 	await ClientsRepository.removeWaitlistEntry(id, context);
 	return true;

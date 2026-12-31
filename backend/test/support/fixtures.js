@@ -17,7 +17,7 @@ async function connect() {
 
 // Tudo o que uma execução cria fica registrado aqui para o cleanup remover só o que é dela.
 function createFixtureContext() {
-	return { runId: crypto.randomBytes(4).toString("hex"), counter: 0, users: [], shops: [], barbers: [] };
+	return { runId: crypto.randomBytes(4).toString("hex"), counter: 0, users: [], shops: [], profissionais: [] };
 }
 
 function emailPattern(ctx) {
@@ -52,14 +52,14 @@ async function createShop(ctx, { ownerId, nome = "Negocio Fixture" }) {
 	}
 }
 
-async function createBarber(ctx, { shopId, userId, nome = "Profissional Fixture", cargo = "profissional", ativo = true }) {
+async function createProfissional(ctx, { shopId, userId, nome = "Profissional Fixture", cargo = "profissional", ativo = true }) {
 	const client = await connect();
 	try {
 		const { rows } = await client.query(
 			"INSERT INTO profissionais (negocio_id, usuario_id, nome, cargo, ativo) VALUES ($1, $2, $3, $4, $5) RETURNING id",
 			[shopId, userId, nome, cargo, ativo],
 		);
-		ctx.barbers.push(rows[0].id);
+		ctx.profissionais.push(rows[0].id);
 		return { id: rows[0].id, shopId, userId };
 	} finally {
 		await client.end();
@@ -141,7 +141,7 @@ async function assertNoResidue(ctx) {
 		const checks = [
 			["usuarios", "SELECT count(*)::int AS n FROM usuarios WHERE id = ANY($1) OR email LIKE $2", [ctx.users, like]],
 			["negocios", "SELECT count(*)::int AS n FROM negocios WHERE usuario_dono_id = ANY($1) OR id = ANY($2)", [ctx.users, ctx.shops]],
-			["profissionais", "SELECT count(*)::int AS n FROM profissionais WHERE usuario_id = ANY($1) OR id = ANY($2)", [ctx.users, ctx.barbers]],
+			["profissionais", "SELECT count(*)::int AS n FROM profissionais WHERE usuario_id = ANY($1) OR id = ANY($2)", [ctx.users, ctx.profissionais]],
 			["audit_logs", "SELECT count(*)::int AS n FROM audit_logs WHERE user_id = ANY($1) OR negocio_id = ANY($2) OR metadata->>'email' LIKE $3", [ctx.users, ctx.shops, like]],
 			["login_attempts", "SELECT count(*)::int AS n FROM login_attempts WHERE email LIKE $1", [like]],
 		];
@@ -156,4 +156,4 @@ async function assertNoResidue(ctx) {
 	}
 }
 
-module.exports = { createFixtureContext, createUser, createShop, createBarber, buildTestApp, loginAs, countAllTables, cleanup, assertNoResidue, TEST_PASSWORD };
+module.exports = { createFixtureContext, createUser, createShop, createProfissional, buildTestApp, loginAs, countAllTables, cleanup, assertNoResidue, TEST_PASSWORD };

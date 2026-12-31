@@ -5,7 +5,7 @@ export interface ApiExpense {
 	name: string;
 	value: number;
 	date: string;
-	barbearia_id: string;
+	negocio_id: string;
 }
 
 function toApi(row: any): ApiExpense {
@@ -14,7 +14,7 @@ function toApi(row: any): ApiExpense {
 		name: row.descricao,
 		value: Number(row.valor || 0),
 		date: row.data,
-		barbearia_id: row.barbearia_id,
+		negocio_id: row.negocio_id,
 	};
 }
 
@@ -30,17 +30,17 @@ export async function findAll({
 	date,
 	startDate,
 	endDate,
-	barbeariaId,
+	negocioId,
 }: {
 	date?: string;
 	startDate?: string;
 	endDate?: string;
-	barbeariaId: string;
+	negocioId: string;
 }): Promise<ApiExpense[]> {
 	let query = supabase
 		.from("despesas")
 		.select("*")
-		.eq("barbearia_id", barbeariaId);
+		.eq("negocio_id", negocioId);
 	if (date) query = query.eq("data", date);
 	if (!date && startDate) query = query.gte("data", startDate);
 	if (!date && endDate) query = query.lte("data", endDate);
@@ -50,12 +50,12 @@ export async function findAll({
 	return (data || []).map(toApi);
 }
 
-export async function findById(id: string, { barbeariaId }: { barbeariaId: string }): Promise<ApiExpense | null> {
+export async function findById(id: string, { negocioId }: { negocioId: string }): Promise<ApiExpense | null> {
 	const { data, error } = await supabase
 		.from("despesas")
 		.select("*")
 		.eq("id", id)
-		.eq("barbearia_id", barbeariaId)
+		.eq("negocio_id", negocioId)
 		.single();
 	if (error && error.code !== "PGRST116") throw error;
 	return data ? toApi(data) : null;
@@ -63,10 +63,10 @@ export async function findById(id: string, { barbeariaId }: { barbeariaId: strin
 
 export async function create(
 	payload: { name: string; value: number; date: string },
-	{ barbeariaId }: { barbeariaId: string },
+	{ negocioId }: { negocioId: string },
 ): Promise<ApiExpense> {
 	const row = {
-		barbearia_id: barbeariaId,
+		negocio_id: negocioId,
 		descricao: payload.name,
 		valor: Number(payload.value || 0),
 		data: payload.date,
@@ -83,25 +83,25 @@ export async function create(
 export async function update(
 	id: string,
 	updates: Record<string, any>,
-	{ barbeariaId }: { barbeariaId: string },
+	{ negocioId }: { negocioId: string },
 ): Promise<ApiExpense> {
 	const { data, error } = await supabase
 		.from("despesas")
 		.update(toDatabase(updates))
 		.eq("id", id)
-		.eq("barbearia_id", barbeariaId)
+		.eq("negocio_id", negocioId)
 		.select()
 		.single();
 	if (error) throw error;
 	return toApi(data);
 }
 
-export async function remove(id: string, { barbeariaId }: { barbeariaId: string }): Promise<boolean> {
+export async function remove(id: string, { negocioId }: { negocioId: string }): Promise<boolean> {
 	const { error } = await supabase
 		.from("despesas")
 		.delete()
 		.eq("id", id)
-		.eq("barbearia_id", barbeariaId);
+		.eq("negocio_id", negocioId);
 	if (error) throw error;
 	return true;
 }

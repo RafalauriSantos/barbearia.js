@@ -6,9 +6,9 @@ function toPublicUser(user: any) {
 		id: user.id,
 		nome: user.nome || user.name || "",
 		email: user.email,
-		role: user.role || "barbeiro",
-		barbearia_id: user.barbearia_id || null,
-		barbeiro_id: user.barbeiro_id || null,
+		role: user.role || "profissional",
+		negocio_id: user.negocio_id || null,
+		profissional_id: user.profissional_id || null,
 	};
 }
 

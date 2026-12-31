@@ -2,8 +2,7 @@ require("dotenv").config();
 const { createClient } = require("@supabase/supabase-js");
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_KEY =
-	process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_ANON_KEY;
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY;
 
 if (!SUPABASE_URL || !SUPABASE_KEY) {
 	console.error("Missing SUPABASE_URL or SUPABASE_SERVICE_KEY in environment.");
@@ -64,8 +63,8 @@ async function ensureSeed() {
 				.from("profile")
 				.upsert({
 					id: "singleton",
-					shopName: "Minha Barbearia",
-					barberName: "Rafael",
+					shopName: "Meu Negocio",
+					profissionalName: "Rafael",
 				});
 		}
 
@@ -85,7 +84,7 @@ async function ensureSeed() {
 						cliente_nome: "Joao",
 						data: today,
 						hora: "10:00",
-						barbearia_id: "default",
+						negocio_id: "default",
 					},
 				]);
 		}

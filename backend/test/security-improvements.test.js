@@ -6,7 +6,7 @@ assertLocalOnly();
 
 const crypto = require("crypto");
 const fx = require("./support/fixtures");
-const { sql, ownerWithShop, barberWithLogin, paymentMethodId, withFixtures } = require("./support/real-helpers");
+const { sql, ownerWithShop, profissionalWithLogin, paymentMethodId, withFixtures } = require("./support/real-helpers");
 const AuthService = require("../src/services/authService");
 
 t.setTimeout(120000);
@@ -15,20 +15,20 @@ t.test("Security Improvements Suite", async (t) => {
 	t.test("Role middleware blocks non-admins", (t) =>
 		withFixtures(t, async (ctx, app) => {
 			const a = await ownerWithShop(ctx, app, "Dono Seguranca");
-			const b = await barberWithLogin(ctx, app, a.shop, "Barbeiro Seguranca");
+			const b = await profissionalWithLogin(ctx, app, a.shop, "Profissional Seguranca");
 			const shopId = a.shop.id;
-			const [service] = await sql("INSERT INTO servicos (barbearia_id, nome, preco) VALUES ($1, 'Corte', 50) RETURNING id", [shopId]);
-			const [product] = await sql("INSERT INTO produtos (barbearia_id, nome, preco) VALUES ($1, 'Pomada', 30) RETURNING id", [shopId]);
-			const [expense] = await sql("INSERT INTO despesas (barbearia_id, descricao, valor, data) VALUES ($1, 'Energia', 150, '2026-06-15') RETURNING id", [shopId]);
+			const [service] = await sql("INSERT INTO servicos (negocio_id, nome, preco) VALUES ($1, 'Corte', 50) RETURNING id", [shopId]);
+			const [product] = await sql("INSERT INTO produtos (negocio_id, nome, preco) VALUES ($1, 'Pomada', 30) RETURNING id", [shopId]);
+			const [expense] = await sql("INSERT INTO despesas (negocio_id, descricao, valor, data) VALUES ($1, 'Energia', 150, '2026-06-15') RETURNING id", [shopId]);
 			const [receivable] = await sql(
-				"INSERT INTO contas_receber (barbearia_id, nome_cliente, descricao, valor, data_divida) VALUES ($1, 'Cliente', 'Cobrança', 50, '2026-06-15') RETURNING id",
+				"INSERT INTO contas_receber (negocio_id, nome_cliente, descricao, valor, data_divida) VALUES ($1, 'Cliente', 'Cobrança', 50, '2026-06-15') RETURNING id",
 				[shopId],
 			);
 			const snapshot = async () => ({
-				servicos: await sql("SELECT id, nome, preco::float AS preco FROM servicos WHERE barbearia_id = $1 ORDER BY id", [shopId]),
-				produtos: await sql("SELECT id, nome, preco::float AS preco FROM produtos WHERE barbearia_id = $1 ORDER BY id", [shopId]),
-				despesas: await sql("SELECT id, descricao, valor::float AS valor FROM despesas WHERE barbearia_id = $1 ORDER BY id", [shopId]),
-				contas_receber: await sql("SELECT id, valor::float AS valor, status FROM contas_receber WHERE barbearia_id = $1 ORDER BY id", [shopId]),
+				servicos: await sql("SELECT id, nome, preco::float AS preco FROM servicos WHERE negocio_id = $1 ORDER BY id", [shopId]),
+				produtos: await sql("SELECT id, nome, preco::float AS preco FROM produtos WHERE negocio_id = $1 ORDER BY id", [shopId]),
+				despesas: await sql("SELECT id, descricao, valor::float AS valor FROM despesas WHERE negocio_id = $1 ORDER BY id", [shopId]),
+				contas_receber: await sql("SELECT id, valor::float AS valor, status FROM contas_receber WHERE negocio_id = $1 ORDER BY id", [shopId]),
 			});
 			const before = await snapshot();
 
