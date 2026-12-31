@@ -2,9 +2,9 @@ name: CodeQL Static Application Security Testing (SAST)
 
 on:
   push:
-    branches: [main]
+    branches: [main, generico]
   pull_request:
-    branches: [main]
+    branches: [main, generico]
   schedule:
     - cron: '0 6 * * *'
 
