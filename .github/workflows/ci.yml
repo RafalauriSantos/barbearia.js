@@ -2,9 +2,9 @@ name: Continuous Integration & Automated Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, generico]
   pull_request:
-    branches: [main]
+    branches: [main, generico]
 
 permissions:
   contents: read
