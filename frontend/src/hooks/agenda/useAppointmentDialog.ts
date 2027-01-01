@@ -3,7 +3,7 @@ import { getDefaultTimeSlot } from "@/lib/agenda/horario";
 
 export function useAppointmentDialog({
 	isAdmin,
-	selectedBarberId,
+	selectedProfissionalId,
 	todaySelected,
 	setFeedbackMessage,
 	setSelectedAppointment,
@@ -13,7 +13,7 @@ export function useAppointmentDialog({
 	const [defaultTimeSlot, setDefaultTimeSlot] = useState("09:00");
 
 	const openNewAppointment = useCallback(() => {
-		if (isAdmin && !selectedBarberId) {
+		if (isAdmin && !selectedProfissionalId) {
 			setFeedbackMessage("Selecione uma agenda antes de adicionar cliente.");
 			return;
 		}
@@ -21,7 +21,7 @@ export function useAppointmentDialog({
 		setDefaultTimeSlot(todaySelected ? getDefaultTimeSlot() : "09:00");
 		setDialogOpen(true);
 		setFeedbackMessage("");
-	}, [isAdmin, selectedBarberId, setFeedbackMessage, todaySelected]);
+	}, [isAdmin, selectedProfissionalId, setFeedbackMessage, todaySelected]);
 
 	const openDetails = (appointment: any) => {
 		setSelectedAppointment(null);

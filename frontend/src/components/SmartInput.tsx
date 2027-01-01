@@ -4,19 +4,19 @@ import { validateRequiredText, validateTime } from "@/lib/validation";
 
 interface SmartInputProps {
 	dayKey: string;
-	barbeiroId?: string | null;
+	profissionalId?: string | null;
 	onAdd: () => Promise<void> | void;
 	onError?: (msg: string) => void;
-	requireBarberSelection?: boolean;
+	requireProfissionalSelection?: boolean;
 }
 
 // Campo rapido para criar atendimento direto na tela.
 export function SmartInput({
 	dayKey,
-	barbeiroId,
+	profissionalId,
 	onAdd,
 	onError,
-	requireBarberSelection = false,
+	requireProfissionalSelection = false,
 }: SmartInputProps) {
 	const [clientName, setClientName] = useState("");
 	const [timeValue, setTimeValue] = useState("09:00");
@@ -24,7 +24,7 @@ export function SmartInput({
 	const [errorMessage, setErrorMessage] = useState("");
 	const handleSubmit = async () => {
 		if (isSubmitting) return;
-		if (requireBarberSelection && !barbeiroId) {
+		if (requireProfissionalSelection && !profissionalId) {
 			const message = "Selecione uma agenda para adicionar atendimento.";
 			setErrorMessage(message);
 			if (onError) onError(message);
@@ -54,7 +54,7 @@ export function SmartInput({
 				status: "normal",
 				day_key: dayKey,
 			};
-			if (barbeiroId) payload.barbeiro_id = barbeiroId;
+			if (profissionalId) payload.profissional_id = profissionalId;
 
 			await addAppointment(payload);
 			setClientName("");

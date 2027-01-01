@@ -28,18 +28,18 @@ export default function AppPage() {
 	const [selectedAppointment, setSelectedAppointment] = useState<any>(null);
 
 	const {
-		barbers,
-		activeBarberId,
-		setActiveBarberId,
-		barberOptions,
-		activeExternalBarber,
+		profissionais,
+		activeProfissionalId,
+		setActiveProfissionalId,
+		profissionalOptions,
+		activeExternalProfissional,
 		activeAgendaName,
 		activeAgendaPhotoUrl,
 		agendaSubtitle,
-		shopName,
+		nomeNegocio,
 	} = useAgendaTeam({ user, isAdmin, initialCache, setErrorMessage });
-	const ownBarberId = user?.barbeiro_id || "";
-	const selectedBarberId = activeBarberId || ownBarberId || "";
+	const ownProfissionalId = user?.profissional_id || "";
+	const selectedProfissionalId = activeProfissionalId || ownProfissionalId || "";
 
 	const {
 		services,
@@ -59,7 +59,7 @@ export default function AppPage() {
 		dashboardReady,
 		sortedAppointments,
 		reload,
-	} = useAgendaDay({ initialCache, dayKey, selectedBarberId, setErrorMessage });
+	} = useAgendaDay({ initialCache, dayKey, selectedProfissionalId, setErrorMessage });
 
 	useEffect(() => {
 		if (!dashboardReady) return undefined;
@@ -72,7 +72,7 @@ export default function AppPage() {
 	const { dialogOpen, editingAppt, defaultTimeSlot, openNewAppointment, openDetails, closeDialog } =
 		useAppointmentDialog({
 			isAdmin,
-			selectedBarberId,
+			selectedProfissionalId,
 			todaySelected,
 			setFeedbackMessage,
 			setSelectedAppointment,
@@ -130,12 +130,12 @@ export default function AppPage() {
 				activeAgendaName={activeAgendaName}
 				activeAgendaPhotoUrl={activeAgendaPhotoUrl}
 				agendaSubtitle={agendaSubtitle}
-				shopName={shopName}
-				barberOptions={barberOptions}
-				activeBarberId={activeBarberId}
-				activeExternalBarber={activeExternalBarber}
-				onSelectBarber={(id: string) => {
-					setActiveBarberId(id);
+				nomeNegocio={nomeNegocio}
+				profissionalOptions={profissionalOptions}
+				activeProfissionalId={activeProfissionalId}
+				activeExternalProfissional={activeExternalProfissional}
+				onSelectProfissional={(id: string) => {
+					setActiveProfissionalId(id);
 					setFeedbackMessage("");
 				}}
 				summary={summary}
@@ -218,10 +218,10 @@ export default function AppPage() {
 				<AppointmentDialog
 					dayKey={dayKey}
 					appointment={editingAppt}
-					barbers={barbers}
-					canChooseBarber={false}
-					defaultBarberId={selectedBarberId}
-					forcedBarberId={selectedBarberId}
+					profissionais={profissionais}
+					canChooseProfissional={false}
+					defaultProfissionalId={selectedProfissionalId}
+					forcedProfissionalId={selectedProfissionalId}
 					defaultTimeSlot={defaultTimeSlot}
 					onClose={closeDialog}
 					onSave={reload}

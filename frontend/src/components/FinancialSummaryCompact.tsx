@@ -2,7 +2,7 @@ import { useState } from "react";
 import { formatCurrency } from "@/lib/store";
 
 function getAdminRows(summary: any) {
-	return summary?.resumo_por_barbeiro || [];
+	return summary?.resumo_por_profissional || [];
 }
 
 interface FinancialSummaryCompactProps {
@@ -22,8 +22,8 @@ export function FinancialSummaryCompact({
 	const total = isAdmin ? summary?.total_pago_geral : summary?.total_pago;
 	const totalTaxas = summary?.total_taxas || 0;
 	const totalLiquido = summary?.total_liquido ?? total;
-	const barbearia = summary?.total_barbearia ?? summary?.parte_barbearia;
-	const barbeiros = summary?.total_barbeiros ?? summary?.parte_barbeiro;
+	const negocio = summary?.total_negocio ?? summary?.parte_negocio;
+	const profissionais = summary?.total_profissionais ?? summary?.parte_profissional;
 	const count =
 		summary?.quantidade_atendimentos_pagos ??
 		summary?.quantidade_atendimentos ??
@@ -80,7 +80,7 @@ export function FinancialSummaryCompact({
 								Barbearia
 							</p>
 							<p className="font-value text-base text-foreground">
-								{formatCurrency(barbearia)}
+								{formatCurrency(negocio)}
 							</p>
 						</div>
 						<div className="rounded-md bg-background-deep px-3 py-2">
@@ -88,7 +88,7 @@ export function FinancialSummaryCompact({
 								{isAdmin ? "Equipe" : "Sua comissão"}
 							</p>
 							<p className="font-value text-base text-foreground">
-								{formatCurrency(barbeiros)}
+								{formatCurrency(profissionais)}
 							</p>
 						</div>
 					</div>
@@ -107,7 +107,7 @@ export function FinancialSummaryCompact({
 							<div className="mt-3 space-y-2">
 								{rows.map((row: any) => (
 									<div
-										key={row.barbeiro_id || row.nome}
+										key={row.profissional_id || row.nome}
 										className="rounded-lg border border-border bg-background-deep p-3">
 										<div className="flex items-center justify-between gap-2">
 											<p className="truncate font-client text-sm text-foreground">
@@ -119,8 +119,8 @@ export function FinancialSummaryCompact({
 										</div>
 										<div className="mt-2 grid grid-cols-3 gap-2 text-[11px] text-foreground-faint">
 											<span>Liq. {formatCurrency(row.total_liquido)}</span>
-											<span>Barbeiro {formatCurrency(row.parte_barbeiro)}</span>
-											<span>Loja {formatCurrency(row.parte_barbearia)}</span>
+											<span>Barbeiro {formatCurrency(row.parte_profissional)}</span>
+											<span>Loja {formatCurrency(row.parte_negocio)}</span>
 										</div>
 									</div>
 								))}

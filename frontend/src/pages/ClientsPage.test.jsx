@@ -5,10 +5,10 @@ import ClientsPage from "./ClientsPage";
 
 const storeMock = vi.hoisted(() => ({
 	addFixedClient: vi.fn(),
-	addFixedClientCut: vi.fn(),
+	addFixedClientUso: vi.fn(),
 	addWaitlistEntry: vi.fn(),
 	deleteFixedClient: vi.fn(),
-	deleteFixedClientCut: vi.fn(),
+	deleteFixedClientUso: vi.fn(),
 	deleteWaitlistEntry: vi.fn(),
 	getCachedFixedClients: vi.fn(),
 	getCachedPaymentMethods: vi.fn(),
@@ -17,7 +17,7 @@ const storeMock = vi.hoisted(() => ({
 	loadPaymentMethods: vi.fn(),
 	loadWaitlist: vi.fn(),
 	saveFixedClient: vi.fn(),
-	saveFixedClientCut: vi.fn(),
+	saveFixedClientUso: vi.fn(),
 	saveWaitlistEntry: vi.fn(),
 }));
 
@@ -53,7 +53,7 @@ beforeEach(() => {
 	storeMock.loadPaymentMethods.mockResolvedValue([
 		{ id: "pay-pix", code: "pix", name: "Pix", active: true },
 	]);
-	storeMock.addFixedClientCut.mockResolvedValue(client);
+	storeMock.addFixedClientUso.mockResolvedValue(client);
 });
 
 describe("ClientsPage", () => {
@@ -80,7 +80,7 @@ describe("ClientsPage", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Registrar corte" }));
 
 		await waitFor(() => {
-			expect(storeMock.addFixedClientCut).toHaveBeenCalledWith("client-1", {
+			expect(storeMock.addFixedClientUso).toHaveBeenCalledWith("client-1", {
 				date: "2026-06-20",
 				time: "09:00",
 				value: 45,

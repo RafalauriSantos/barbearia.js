@@ -70,11 +70,11 @@ export default function LandingPage() {
 			<section className="relative min-h-[88svh] overflow-hidden">
 				<picture className="absolute inset-0 block h-full w-full">
 					<source
-						srcSet="/images/landing-hero-barbershop.webp"
+						srcSet="/images/landing-hero-profissionaishop.webp"
 						type="image/webp"
 					/>
 					<img
-						src="/images/landing-hero-barbershop.png"
+						src="/images/landing-hero-profissionaishop.png"
 						alt="Balcão de barbearia com tablet exibindo agenda e indicadores financeiros"
 						width="1400"
 						height="788"

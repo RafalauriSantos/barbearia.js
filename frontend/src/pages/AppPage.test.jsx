@@ -13,7 +13,7 @@ const storeMock = vi.hoisted(() => ({
 	formatDateDisplay: vi.fn(),
 	formatDayKey: vi.fn(),
 	getCachedAppointmentsForDay: vi.fn(),
-	getCachedBarbers: vi.fn(),
+	getCachedProfissionais: vi.fn(),
 	getCachedDaySummaryFromAppointments: vi.fn(),
 	getCachedPaymentMethods: vi.fn(),
 	getCachedProducts: vi.fn(),
@@ -24,7 +24,7 @@ const storeMock = vi.hoisted(() => ({
 	isToday: vi.fn(),
 	loadProducts: vi.fn(),
 	loadServices: vi.fn(),
-	loadBarbers: vi.fn(),
+	loadProfissionais: vi.fn(),
 	loadPaymentMethods: vi.fn(),
 	loadProfile: vi.fn(),
 	updateAppointment: vi.fn(),
@@ -35,7 +35,7 @@ vi.mock("@/context/AuthContext", () => ({
 		user: {
 			id: "user-owner",
 			role: "admin",
-			barbeiro_id: "barber-owner",
+			profissional_id: "profissional-owner",
 			nome: "Rafael",
 			email: "rafael@example.com",
 		},
@@ -95,9 +95,9 @@ beforeEach(() => {
 	storeMock.formatDayKey.mockReturnValue("2026-05-30");
 	storeMock.isToday.mockReturnValue(true);
 	storeMock.loadProfile.mockResolvedValue({
-		shopName: "Gestor Barbearia Prime",
-		barberName: "Rafael",
-		barberPhotoUrl: "https://cdn.example.com/rafael.png",
+		nomeNegocio: "Gestor Barbearia Prime",
+		nomeProfissional: "Rafael",
+		fotoProfissionalUrl: "https://cdn.example.com/rafael.png",
 	});
 	storeMock.loadServices.mockResolvedValue([]);
 	storeMock.loadProducts.mockResolvedValue([]);
@@ -116,18 +116,18 @@ beforeEach(() => {
 		},
 	]);
 	storeMock.updateAppointment.mockResolvedValue({});
-	storeMock.loadBarbers.mockResolvedValue([
+	storeMock.loadProfissionais.mockResolvedValue([
 		{
-			id: "barber-owner",
+			id: "profissional-owner",
 			name: "Rafael Owner",
 			usuario_id: "user-owner",
 		},
-		{ id: "barber-bia", name: "Bia Santos" },
-		{ id: "barber-caio", name: "Caio Lima" },
+		{ id: "profissional-bia", name: "Bia Santos" },
+		{ id: "profissional-caio", name: "Caio Lima" },
 	]);
 	storeMock.getAppointmentsForDayWithFilters.mockImplementation(
 		async (_dayKey, filters = {}) => {
-			if (filters.barbeiro_id === "barber-bia") {
+			if (filters.profissional_id === "profissional-bia") {
 				return [
 					{
 						id: "appt-bia",
@@ -139,7 +139,7 @@ beforeEach(() => {
 				];
 			}
 
-			if (filters.barbeiro_id === "barber-owner") {
+			if (filters.profissional_id === "profissional-owner") {
 				return [
 					{
 						id: "appt-owner",
@@ -159,7 +159,7 @@ beforeEach(() => {
 	);
 });
 
-describe("AppPage barber avatar row", () => {
+describe("AppPage profissional avatar row", () => {
 	it("keeps catalog and payment methods out of the critical dashboard load", async () => {
 		const appointmentsRequest = deferred();
 		storeMock.getAppointmentsForDayWithFilters.mockReturnValue(
@@ -211,7 +211,7 @@ describe("AppPage barber avatar row", () => {
 		);
 	});
 
-	it("opens on the user agenda and renders only other barbers", async () => {
+	it("opens on the user agenda and renders only other profissionais", async () => {
 		render(
 			<MemoryRouter initialEntries={["/app"]}>
 				<AppPage />
@@ -223,7 +223,7 @@ describe("AppPage barber avatar row", () => {
 		await waitFor(() => {
 			expect(storeMock.getAppointmentsForDayWithFilters).toHaveBeenCalledWith(
 				"2026-05-30",
-				{ barbeiro_id: "barber-owner" },
+				{ profissional_id: "profissional-owner" },
 				{ force: false },
 			);
 		});
@@ -235,7 +235,7 @@ describe("AppPage barber avatar row", () => {
 		expect(screen.queryByRole("button", { name: /minha agenda/i })).toBeNull();
 	});
 
-	it("selects an external barber and can return to the user agenda", async () => {
+	it("selects an external profissional and can return to the user agenda", async () => {
 		render(
 			<MemoryRouter initialEntries={["/app"]}>
 				<AppPage />
@@ -251,7 +251,7 @@ describe("AppPage barber avatar row", () => {
 				storeMock.getAppointmentsForDayWithFilters.mock.calls.some(
 					([dayKey, filters]) =>
 						dayKey === "2026-05-30" &&
-						filters?.barbeiro_id === "barber-bia",
+						filters?.profissional_id === "profissional-bia",
 				),
 			).toBe(true);
 		});
@@ -265,17 +265,17 @@ describe("AppPage barber avatar row", () => {
 				storeMock.getAppointmentsForDayWithFilters.mock.calls.some(
 					([dayKey, filters]) =>
 						dayKey === "2026-05-30" &&
-						filters?.barbeiro_id === "barber-owner",
+						filters?.profissional_id === "profissional-owner",
 				),
 			).toBe(true);
 		});
 		expect(screen.queryByRole("button", { name: /minha agenda/i })).toBeNull();
 	});
 
-	it("hides the row when there are no other barbers", async () => {
-		storeMock.loadBarbers.mockResolvedValueOnce([
+	it("hides the row when there are no other profissionais", async () => {
+		storeMock.loadProfissionais.mockResolvedValueOnce([
 			{
-				id: "barber-owner",
+				id: "profissional-owner",
 				name: "Rafael Owner",
 				usuario_id: "user-owner",
 			},
@@ -289,7 +289,7 @@ describe("AppPage barber avatar row", () => {
 
 		expect(await screen.findByText("sua agenda")).toBeTruthy();
 		await waitFor(() => {
-			expect(storeMock.loadBarbers).toHaveBeenCalled();
+			expect(storeMock.loadProfissionais).toHaveBeenCalled();
 		});
 
 		expect(screen.queryByText("Todos")).toBeNull();
@@ -301,7 +301,7 @@ describe("AppPage barber avatar row", () => {
 		let status = "normal";
 		storeMock.getAppointmentsForDayWithFilters.mockImplementation(
 			async (_dayKey, filters = {}) => {
-				if (filters.barbeiro_id !== "barber-owner") return [];
+				if (filters.profissional_id !== "profissional-owner") return [];
 				return [
 					{
 						id: "appt-owner",
@@ -400,7 +400,7 @@ describe("AppPage barber avatar row", () => {
 		let status = "normal";
 		storeMock.getAppointmentsForDayWithFilters.mockImplementation(
 			async (_dayKey, filters = {}) => {
-				if (filters.barbeiro_id !== "barber-owner") return [];
+				if (filters.profissional_id !== "profissional-owner") return [];
 				return [
 					{
 						id: "appt-owner",
@@ -459,7 +459,7 @@ describe("AppPage barber avatar row", () => {
 		let status = "normal";
 		storeMock.getAppointmentsForDayWithFilters.mockImplementation(
 			async (_dayKey, filters = {}) => {
-				if (filters.barbeiro_id !== "barber-owner") return [];
+				if (filters.profissional_id !== "profissional-owner") return [];
 				return [
 					{
 						id: "appt-owner",
@@ -512,7 +512,7 @@ describe("AppPage barber avatar row", () => {
 		await waitFor(() => {
 			expect(storeMock.getAppointmentsForDayWithFilters).toHaveBeenCalledWith(
 				"2026-05-30",
-				{ barbeiro_id: "barber-owner" },
+				{ profissional_id: "profissional-owner" },
 				{ force: true },
 			);
 			expect(storeMock.getDaySummaryFromAppointments).toHaveBeenCalledWith(

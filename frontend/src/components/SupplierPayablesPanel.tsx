@@ -215,7 +215,7 @@ export function SupplierPayablesPanel({ startDate, endDate, onChanged }: Supplie
 							{row.payment_date ?
 								` · Pago ${formatDate(row.payment_date)}`
 							:	""}
-							{row.barber_name ? ` · ${row.barber_name}` : ""}
+							{row.profissional_name ? ` · ${row.profissional_name}` : ""}
 						</p>
 						{row.status === "aberto" && (
 							<button

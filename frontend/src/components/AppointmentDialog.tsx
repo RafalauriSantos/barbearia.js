@@ -41,7 +41,7 @@ export interface CatalogItem {
 	code?: string;
 }
 
-export interface BarberItem {
+export interface ProfissionalItem {
 	id: string;
 	name: string;
 }
@@ -58,7 +58,7 @@ export interface AppointmentData {
 	products?: SelectedItem[];
 	service_id?: string;
 	service_name?: string;
-	barbeiro_id?: string;
+	profissional_id?: string;
 	payment_method_id?: string | null;
 	forma_pagamento_id?: string | null;
 	payment_date?: string | null;
@@ -68,10 +68,10 @@ export interface AppointmentData {
 export interface AppointmentDialogProps {
 	dayKey?: string;
 	appointment?: AppointmentData | null;
-	barbers?: BarberItem[];
-	canChooseBarber?: boolean;
-	defaultBarberId?: string;
-	forcedBarberId?: string;
+	profissionais?: ProfissionalItem[];
+	canChooseProfissional?: boolean;
+	defaultProfissionalId?: string;
+	forcedProfissionalId?: string;
 	defaultTimeSlot?: string;
 	defaultClientId?: string;
 	defaultClientName?: string;
@@ -85,10 +85,10 @@ export interface AppointmentDialogProps {
 export function AppointmentDialog({
 	dayKey = "",
 	appointment,
-	barbers = [],
-	canChooseBarber = false,
-	defaultBarberId = "",
-	forcedBarberId = "",
+	profissionais = [],
+	canChooseProfissional = false,
+	defaultProfissionalId = "",
+	forcedProfissionalId = "",
 	defaultTimeSlot = "09:00",
 	defaultClientId = "",
 	defaultClientName = "",
@@ -153,8 +153,8 @@ export function AppointmentDialog({
 		appointment?.products?.length ? appointment.products : [],
 	);
 	const [value, setValue] = useState<string>(appointment?.value?.toString() || "");
-	const [barberId, setBarberId] = useState<string>(
-		appointment?.barbeiro_id || defaultBarberId || forcedBarberId || "",
+	const [profissionalId, setProfissionalId] = useState<string>(
+		appointment?.profissional_id || defaultProfissionalId || forcedProfissionalId || "",
 	);
 	const [status, setStatus] = useState<string>(appointment?.status || "normal");
 	const [paymentMethodId, setPaymentMethodId] = useState<string>(
@@ -353,7 +353,7 @@ export function AppointmentDialog({
 			return;
 		}
 
-		if (canChooseBarber && !barberId) {
+		if (canChooseProfissional && !profissionalId) {
 			const message = "Selecione o barbeiro do atendimento.";
 			setErrorMessage(message);
 			if (onError) onError(message);
@@ -381,10 +381,10 @@ export function AppointmentDialog({
 			data.payment_date = paymentDate || appointmentDate;
 		}
 		if (Number.isFinite(parsedValue)) data.value = parsedValue;
-		if (forcedBarberId) {
-			data.barbeiro_id = forcedBarberId;
-		} else if (canChooseBarber && barberId) {
-			data.barbeiro_id = barberId;
+		if (forcedProfissionalId) {
+			data.profissional_id = forcedProfissionalId;
+		} else if (canChooseProfissional && profissionalId) {
+			data.profissional_id = profissionalId;
 		}
 
 		try {
@@ -708,23 +708,23 @@ export function AppointmentDialog({
 					)}
 				</div>
 
-				{canChooseBarber && (
+				{canChooseProfissional && (
 					<div className="rounded-lg border border-border bg-card p-4">
 						<label className="mb-1 block font-mono-ui text-[10px] text-foreground-faint">
 							Barbeiro
 						</label>
 						<select
-							value={barberId}
+							value={profissionalId}
 							onChange={(e) => {
-								setBarberId(e.target.value);
+								setProfissionalId(e.target.value);
 								setErrorMessage("");
 							}}
 							className="w-full rounded-md border border-border bg-secondary px-3 py-3 text-sm text-foreground"
 							disabled={isSubmitting}>
 							<option value="">Selecione</option>
-							{barbers.map((barber) => (
-								<option key={barber.id} value={barber.id}>
-									{barber.name}
+							{profissionais.map((profissional) => (
+								<option key={profissional.id} value={profissional.id}>
+									{profissional.name}
 								</option>
 							))}
 						</select>

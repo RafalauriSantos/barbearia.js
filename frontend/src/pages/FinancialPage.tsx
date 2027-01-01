@@ -145,7 +145,7 @@ function ProductSalesBreakdown({ summary }: { summary?: any }) {
 						Comissão produto
 					</p>
 					<p className="font-value text-base text-foreground">
-						{formatCurrency(productSummary.total_comissao_barbeiros)}
+						{formatCurrency(productSummary.total_comissao_profissionais)}
 					</p>
 				</div>
 				<div className="rounded-md bg-card px-3 py-2">
@@ -153,7 +153,7 @@ function ProductSalesBreakdown({ summary }: { summary?: any }) {
 						Lucro loja
 					</p>
 					<p className="font-value text-base text-foreground">
-						{formatCurrency(productSummary.total_lucro_barbearia)}
+						{formatCurrency(productSummary.total_lucro_negocio)}
 					</p>
 				</div>
 			</div>

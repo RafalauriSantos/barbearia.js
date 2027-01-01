@@ -16,9 +16,9 @@ export interface ApiAppointment {
 	service_id?: string;
 	service_name?: string;
 	prazo_date?: string | null;
-	barber_name?: string;
-	barbearia_id?: string;
-	barbeiro_id?: string;
+	profissional_name?: string;
+	negocio_id?: string;
+	profissional_id?: string;
 	cliente_id?: string | null;
 	forma_pagamento_id?: string | null;
 	payment_method_id?: string | null;
@@ -48,9 +48,9 @@ function normalizeAppointment(raw: any): ApiAppointment {
 		service_id: raw.service_id,
 		service_name: raw.service_name || summaryName,
 		prazo_date: raw.prazo_date,
-		barber_name: raw.barber_name,
-		barbearia_id: raw.barbearia_id,
-		barbeiro_id: raw.barbeiro_id,
+		profissional_name: raw.profissional_name,
+		negocio_id: raw.negocio_id,
+		profissional_id: raw.profissional_id,
 		cliente_id: raw.cliente_id || null,
 		forma_pagamento_id: raw.forma_pagamento_id || raw.payment_method_id,
 		payment_method_id: raw.payment_method_id || raw.forma_pagamento_id,
@@ -81,8 +81,8 @@ function toApiPayload(appt: Record<string, any>): Record<string, any> {
 	addIfDefined(payload, "services", appt.services);
 	addIfDefined(payload, "products", appt.products);
 	addIfDefined(payload, "prazo_date", appt.prazo_date);
-	addIfDefined(payload, "barber_name", appt.barber_name);
-	addIfDefined(payload, "barbeiro_id", appt.barbeiro_id);
+	addIfDefined(payload, "profissional_name", appt.profissional_name);
+	addIfDefined(payload, "profissional_id", appt.profissional_id);
 	addIfDefined(payload, "cliente_id", appt.cliente_id);
 	addIfDefined(payload, "forma_pagamento_id", appt.forma_pagamento_id);
 	addIfDefined(payload, "payment_method_id", appt.payment_method_id);
@@ -91,10 +91,10 @@ function toApiPayload(appt: Record<string, any>): Record<string, any> {
 	return payload;
 }
 
-export async function listAppointmentsByDay(dayKey: string, filters: { barbeiro_id?: string } = {}): Promise<ApiAppointment[]> {
+export async function listAppointmentsByDay(dayKey: string, filters: { profissional_id?: string } = {}): Promise<ApiAppointment[]> {
 	const params: Record<string, string> = { data: dayKey };
-	if (filters.barbeiro_id) {
-		params.barbeiro_id = filters.barbeiro_id;
+	if (filters.profissional_id) {
+		params.profissional_id = filters.profissional_id;
 	}
 
 	const response = await apiClient.get("/agendamentos", {

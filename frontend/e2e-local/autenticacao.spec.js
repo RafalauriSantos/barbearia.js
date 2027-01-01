@@ -226,7 +226,7 @@ test("TurnstileWidget: entrega o token de teste ao reenviar o código, e o back 
 const storedSession = (page) =>
 	page.evaluate(() => ({
 		token: localStorage.getItem("gestor_barbearia_access_token"),
-		snapshot: localStorage.getItem("gestor_barbearia_auth_user_v1"),
+		snapshot: localStorage.getItem("gestor_barbearia_auth_user_v2"),
 	}));
 
 test("AuthContext: o evento de sessão expirada limpa o usuário e o armazenamento", async ({ page }) => {
@@ -240,6 +240,35 @@ test("AuthContext: o evento de sessão expirada limpa o usuário e o armazenamen
 
 	await expect(page).toHaveURL(/\/login/);
 	expect(await storedSession(page)).toEqual({ token: null, snapshot: null });
+});
+
+test("localStorage: chaves _v1 no formato antigo são descartadas e a fila offline antiga nunca chega à API", async ({ page }) => {
+	const world = await own(createWorld());
+	const scope = `user:${world.owner.id}:shop:${world.shop.id}:profissional:${world.ownerProfissional.id}`;
+	const old = {
+		gestor_barbearia_auth_user_v1: JSON.stringify({ id: world.owner.id, role: "admin", barbearia_id: world.shop.id, barbeiro_id: world.ownerProfissional.id }),
+		gestor_barbearia_data_cache_v1: JSON.stringify({ version: 1, scopes: { [scope]: { agenda: { savedAt: Date.now(), value: [{ client_name: "Cache Antigo", barbeiro_id: world.ownerProfissional.id }] } } } }),
+		gestor_barbearia_offline_appointment_queue_v1: JSON.stringify([
+			{ id: "offline-appt-antigo", type: "create", scope, payload: { client_name: "Fila Antiga", day_key: dayKey(0), time_slot: "11:00", value: 10, barbeiro_id: world.ownerProfissional.id } },
+		]),
+	};
+	await page.addInitScript((entries) => {
+		if (window.sessionStorage.getItem("e2e-local-v1")) return;
+		window.sessionStorage.setItem("e2e-local-v1", "1");
+		for (const [key, value] of Object.entries(entries)) window.localStorage.setItem(key, value);
+	}, old);
+	const requests = recordRequests(page);
+	await openWithSession(page, world.session);
+
+	await expect(page).toHaveURL(/\/app$/);
+	await expect(page.locator(".profile-shop")).toHaveText(`Barbearia ${world.ctx.runId}`);
+	await expect(page.getByText("Fila Antiga")).toHaveCount(0);
+	await expect(page.getByText("Cache Antigo")).toHaveCount(0);
+	const kept = await page.evaluate((keys) => keys.map((key) => localStorage.getItem(key)), Object.keys(old));
+	expect(kept).toEqual([null, null, null]);
+	expect(await storedSession(page)).toMatchObject({ token: world.session.accessToken });
+	expect(requests.writes()).toEqual([]);
+	expect(await sql("SELECT 1 FROM agendamentos WHERE cliente_nome = 'Fila Antiga'")).toHaveLength(0);
 });
 
 test("AuthContext: sessão revogada no servidor derruba o usuário ao recarregar", async ({ page }) => {
@@ -264,7 +293,7 @@ test("AuthContext: mantém a sessão guardada quando a API está inacessível", 
 	await page.addInitScript(({ accessToken, refreshToken, snapshot }) => {
 		localStorage.setItem("gestor_barbearia_access_token", accessToken);
 		localStorage.setItem("gestor_barbearia_refresh_token", refreshToken);
-		localStorage.setItem("gestor_barbearia_auth_user_v1", snapshot);
+		localStorage.setItem("gestor_barbearia_auth_user_v2", snapshot);
 	}, { ...lonely.session, snapshot });
 	const failed = page.waitForEvent("requestfailed", (r) => new URL(r.url()).pathname === "/auth/me");
 
@@ -283,7 +312,7 @@ const sheetOf = (page, text) => page.locator("div.fixed").filter({ hasText: text
 
 test("fluxo crítico: entrada pública leva a uma agenda autenticada que funciona", async ({ page }) => {
 	const world = await own(createWorld());
-	await world.addAppointment({ barbeiro_id: world.ownerBarber.id, day_key: dayKey(0), client_name: "Cliente E2E", time_slot: "10:00", value: 50 });
+	await world.addAppointment({ profissional_id: world.ownerProfissional.id, day_key: dayKey(0), client_name: "Cliente E2E", time_slot: "10:00", value: 50 });
 
 	await page.goto("/");
 	await page.getByRole("link", { name: "Entrar na conta" }).click();
@@ -297,9 +326,9 @@ test("fluxo crítico: entrada pública leva a uma agenda autenticada que funcion
 
 test("fluxo crítico: o convite de barbeiro ignora o clique repetido enquanto está pendente", async ({ page }) => {
 	const world = await own(createWorld({ others: ["Samuel"] }));
-	const [samuel] = world.barbers;
+	const [samuel] = world.profissionais;
 	const email = `fx-${world.ctx.runId}-samuel@fixtures.invalid`;
-	await sql("UPDATE barbeiros SET email = $1 WHERE id = $2", [email, samuel.id]);
+	await sql("UPDATE profissionais SET email = $1 WHERE id = $2", [email, samuel.id]);
 	// O servidor de e-mail demora, então o convite fica pendente tempo suficiente para o segundo clique.
 	mailbox.state.delayMs = 500;
 	const requests = recordRequests(page);
@@ -312,14 +341,14 @@ test("fluxo crítico: o convite de barbeiro ignora o clique repetido enquanto es
 	await inviteButton.dblclick();
 
 	await expect(page.getByText(/Convite enviado e link pronto para copiar/)).toBeVisible();
-	expect(requests.all().filter((r) => r.method === "POST" && r.path === `/barbers/${samuel.id}/invite`)).toHaveLength(1);
+	expect(requests.all().filter((r) => r.method === "POST" && r.path === `/profissionais/${samuel.id}/invite`)).toHaveLength(1);
 	expect(emailsTo(mailbox, email)).toHaveLength(1);
-	expect(await sql("SELECT 1 FROM convites_barbeiros WHERE barbeiro_id = $1", [samuel.id])).toHaveLength(1);
+	expect(await sql("SELECT 1 FROM convites_profissionais WHERE profissional_id = $1", [samuel.id])).toHaveLength(1);
 });
 
 test("fluxo crítico: arrastar marca fiado e depois confirma o pagamento com a forma padrão", async ({ page }) => {
 	const world = await own(createWorld());
-	const target = await world.addAppointment({ barbeiro_id: world.ownerBarber.id, day_key: dayKey(0), client_name: "Cliente E2E", time_slot: "10:00", value: 50 });
+	const target = await world.addAppointment({ profissional_id: world.ownerProfissional.id, day_key: dayKey(0), client_name: "Cliente E2E", time_slot: "10:00", value: 50 });
 	const requests = recordRequests(page);
 	await openWithSession(page, world.session);
 	await expect(row(page, "Cliente E2E")).toBeVisible();

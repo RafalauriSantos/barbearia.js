@@ -21,9 +21,9 @@ import {
 	createFixedClient,
 	updateFixedClientById,
 	deleteFixedClientById,
-	createClientCut,
-	updateClientCutById,
-	deleteClientCutById,
+	createClientUso,
+	updateClientUsoById,
+	deleteClientUsoById,
 	listWaitlist,
 	createWaitlistEntry,
 	updateWaitlistEntryById,
@@ -39,12 +39,12 @@ import {
 } from "@/lib/api/expenses.api";
 import { getProfile, updateProfile, resetAllData } from "@/lib/api/profile.api";
 import {
-	listBarbers,
-	createBarber,
-	inviteBarber,
-	updateBarber,
-	removeBarber,
-} from "@/lib/api/barbers.api";
+	listProfissionais,
+	createProfissional,
+	inviteProfissional,
+	updateProfissional,
+	removeProfissional,
+} from "@/lib/api/profissionais.api";
 import { getFinancialSummary } from "@/lib/api/financial.api";
 import {
 	listReceivables,
@@ -66,7 +66,7 @@ import { AppApiError } from "@/lib/api/client";
 
 const DEFAULT_TTL_MS = 60000;
 const PERSISTED_CACHE_MAX_AGE_MS = 1000 * 60 * 60 * 24 * 7;
-const CACHE_STORAGE_KEY = "gestor_barbearia_data_cache_v1";
+const CACHE_STORAGE_KEY = "gestor_barbearia_data_cache_v2";
 
 const cache = new Map();
 let activeCacheScope = "anonymous";
@@ -127,9 +127,9 @@ function getCacheScopeFromUser(user?: any): string {
 		"user",
 		user.id,
 		"shop",
-		user.barbearia_id || "none",
-		"barber",
-		user.barbeiro_id || "none",
+		user.negocio_id || "none",
+		"profissional",
+		user.profissional_id || "none",
 	].join(":");
 }
 
@@ -330,7 +330,7 @@ const cacheKeys = {
 	products: "products",
 	fixedClients: "clients:fixed",
 	waitlist: "clients:waitlist",
-	barbers: "barbers",
+	profissionais: "profissionais",
 	paymentMethods: "paymentMethods",
 	expenses: (params?: any) => makeStableKey("expenses", params || {}),
 	appointments: (dayKey: string, filters: any = {}) =>
@@ -347,7 +347,7 @@ const PROD_KEY = "gestor_barbearia_products";
 const EXP_KEY = "gestor_barbearia_expenses";
 const PROFILE_KEY = "gestor_barbearia_profile";
 const OFFLINE_APPOINTMENT_QUEUE_KEY =
-	"gestor_barbearia_offline_appointment_queue_v1";
+	"gestor_barbearia_offline_appointment_queue_v2";
 const OFFLINE_APPOINTMENT_ID_PREFIX = "offline-appt";
 let offlineSyncPromise: Promise<number> | null = null;
 let offlineSyncListenersRegistered = false;
@@ -415,8 +415,8 @@ function sanitizeOfflineAppointmentPayload(payload: any = {}) {
 		services: Array.isArray(payload.services) ? payload.services : [],
 		products: Array.isArray(payload.products) ? payload.products : [],
 		prazo_date: payload.prazo_date || null,
-		barber_name: payload.barber_name,
-		barbeiro_id: payload.barbeiro_id || "",
+		profissional_name: payload.profissional_name,
+		profissional_id: payload.profissional_id || "",
 		payment_method_id: payload.payment_method_id,
 		payment_date: payload.payment_date || null,
 	};
@@ -453,8 +453,8 @@ function toQueuedAppointment(queued: any) {
 		services: Array.isArray(payload.services) ? payload.services : [],
 		products: Array.isArray(payload.products) ? payload.products : [],
 		prazo_date: payload.prazo_date || null,
-		barber_name: payload.barber_name,
-		barbeiro_id: payload.barbeiro_id || "",
+		profissional_name: payload.profissional_name,
+		profissional_id: payload.profissional_id || "",
 		payment_method_id: payload.payment_method_id,
 		payment_date: payload.payment_date || null,
 		offline_pending: true,
@@ -464,7 +464,7 @@ function toQueuedAppointment(queued: any) {
 
 function matchesAppointmentDayAndFilters(appointment: any, dayKey: string, filters: any = {}) {
 	if (!appointment || appointment.day_key !== dayKey) return false;
-	if (filters.barbeiro_id && appointment.barbeiro_id !== filters.barbeiro_id) {
+	if (filters.profissional_id && appointment.profissional_id !== filters.profissional_id) {
 		return false;
 	}
 	return true;
@@ -507,15 +507,15 @@ function updateAppointmentCacheWithQueuedItem(queued: any) {
 		mergeAppointmentsWithOfflineQueue(cachedDefault, dayKey, {}),
 	);
 
-	if (queuedAppointment.barbeiro_id) {
-		const keyWithBarber = cacheKeys.appointments(dayKey, {
-			barbeiro_id: queuedAppointment.barbeiro_id,
+	if (queuedAppointment.profissional_id) {
+		const keyWithProfissional = cacheKeys.appointments(dayKey, {
+			profissional_id: queuedAppointment.profissional_id,
 		});
-		const cachedByBarber = readCache(keyWithBarber);
+		const cachedByProfissional = readCache(keyWithProfissional);
 		writeCache(
-			keyWithBarber,
-			mergeAppointmentsWithOfflineQueue(cachedByBarber, dayKey, {
-				barbeiro_id: queuedAppointment.barbeiro_id,
+			keyWithProfissional,
+			mergeAppointmentsWithOfflineQueue(cachedByProfissional, dayKey, {
+				profissional_id: queuedAppointment.profissional_id,
 			}),
 		);
 	}
@@ -600,7 +600,7 @@ export async function loadProfile(options = {}) {
 export async function saveProfile(profile: any) {
 	const savedProfile = await updateProfile(profile);
 	writeCache(cacheKeys.profile, savedProfile);
-	invalidateCache(cacheKeys.barbers);
+	invalidateCache(cacheKeys.profissionais);
 	return savedProfile;
 }
 // ── Appointments ──
@@ -675,34 +675,34 @@ export async function getAppointmentsForDayWithFilters(
 	}
 }
 
-export function getCachedBarbers() {
-	return readCache(cacheKeys.barbers);
+export function getCachedProfissionais() {
+	return readCache(cacheKeys.profissionais);
 }
 
-export async function loadBarbers(options: any = {}) {
-	return loadCached(cacheKeys.barbers, listBarbers, options);
+export async function loadProfissionais(options: any = {}) {
+	return loadCached(cacheKeys.profissionais, listProfissionais, options);
 }
 
-export async function addBarber(payload: any) {
-	const barber = await createBarber(payload);
-	invalidateCache(cacheKeys.barbers);
-	return barber;
+export async function addProfissional(payload: any) {
+	const profissional = await createProfissional(payload);
+	invalidateCache(cacheKeys.profissionais);
+	return profissional;
 }
 
-export async function saveBarber(id: string, payload: any) {
-	const barber = await updateBarber(id, payload);
-	invalidateCache(cacheKeys.barbers);
+export async function saveProfissional(id: string, payload: any) {
+	const profissional = await updateProfissional(id, payload);
+	invalidateCache(cacheKeys.profissionais);
 	invalidateCache("appointments:");
-	return barber;
+	return profissional;
 }
 
-export async function sendBarberInvite(id: string, payload: any) {
-	return inviteBarber(id, payload);
+export async function sendProfissionalInvite(id: string, payload: any) {
+	return inviteProfissional(id, payload);
 }
 
-export async function deleteBarber(id: string) {
-	const res = await removeBarber(id);
-	invalidateCache(cacheKeys.barbers);
+export async function deleteProfissional(id: string) {
+	const res = await removeProfissional(id);
+	invalidateCache(cacheKeys.profissionais);
 	invalidateCache("appointments:");
 	return res;
 }
@@ -957,15 +957,15 @@ export async function deleteFixedClient(id: string) {
 	}
 }
 
-function invalidateClientCutRelations() {
+function invalidateClientUsoRelations() {
 	invalidateCache("appointments:");
 	invalidateCache("financial:");
 	invalidateCache("receivables:");
 	invalidateCache("supplierPayables:");
 }
 
-export async function addFixedClientCut(clientId: string, payload: any) {
-	const client = await createClientCut(clientId, payload);
+export async function addFixedClientUso(clientId: string, payload: any) {
+	const client = await createClientUso(clientId, payload);
 	const cached = readCache(cacheKeys.fixedClients);
 	if (Array.isArray(cached)) {
 		writeCache(
@@ -975,12 +975,12 @@ export async function addFixedClientCut(clientId: string, payload: any) {
 	} else {
 		invalidateCache(cacheKeys.fixedClients);
 	}
-	invalidateClientCutRelations();
+	invalidateClientUsoRelations();
 	return client;
 }
 
-export async function saveFixedClientCut(clientId: string, cutId: string, payload: any) {
-	const client = await updateClientCutById(clientId, cutId, payload);
+export async function saveFixedClientUso(clientId: string, usoId: string, payload: any) {
+	const client = await updateClientUsoById(clientId, usoId, payload);
 	const cached = readCache(cacheKeys.fixedClients);
 	if (Array.isArray(cached)) {
 		writeCache(
@@ -990,12 +990,12 @@ export async function saveFixedClientCut(clientId: string, cutId: string, payloa
 	} else {
 		invalidateCache(cacheKeys.fixedClients);
 	}
-	invalidateClientCutRelations();
+	invalidateClientUsoRelations();
 	return client;
 }
 
-export async function deleteFixedClientCut(clientId: string, cutId: string) {
-	const client = await deleteClientCutById(clientId, cutId);
+export async function deleteFixedClientUso(clientId: string, usoId: string) {
+	const client = await deleteClientUsoById(clientId, usoId);
 	const cached = readCache(cacheKeys.fixedClients);
 	if (Array.isArray(cached)) {
 		writeCache(
@@ -1005,7 +1005,7 @@ export async function deleteFixedClientCut(clientId: string, cutId: string) {
 	} else {
 		invalidateCache(cacheKeys.fixedClients);
 	}
-	invalidateClientCutRelations();
+	invalidateClientUsoRelations();
 	return client;
 }
 

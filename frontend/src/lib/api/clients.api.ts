@@ -19,22 +19,22 @@ export async function deleteFixedClientById(id: string): Promise<void> {
 	await apiClient.delete(`/clients/fixed/${id}`);
 }
 
-export async function createClientCut(clientId: string, cut: Record<string, any>) {
-	const response = await apiClient.post(`/clients/fixed/${clientId}/cuts`, cut);
+export async function createClientUso(clientId: string, cut: Record<string, any>) {
+	const response = await apiClient.post(`/clients/fixed/${clientId}/usos`, cut);
 	return response.data;
 }
 
-export async function updateClientCutById(clientId: string, cutId: string, updates: Record<string, any>) {
+export async function updateClientUsoById(clientId: string, usoId: string, updates: Record<string, any>) {
 	const response = await apiClient.put(
-		`/clients/fixed/${clientId}/cuts/${cutId}`,
+		`/clients/fixed/${clientId}/usos/${usoId}`,
 		updates,
 	);
 	return response.data;
 }
 
-export async function deleteClientCutById(clientId: string, cutId: string) {
+export async function deleteClientUsoById(clientId: string, usoId: string) {
 	const response = await apiClient.delete(
-		`/clients/fixed/${clientId}/cuts/${cutId}`,
+		`/clients/fixed/${clientId}/usos/${usoId}`,
 	);
 	return response.data;
 }

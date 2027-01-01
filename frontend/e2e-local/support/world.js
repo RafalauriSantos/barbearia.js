@@ -63,30 +63,30 @@ export async function createWorld({ others = ["Ana Silva", "Bruno Costa"], withS
 	const owner = await fixtures.createUser(ctx, { nome: ownerName });
 	const shop = await fixtures.createShop(ctx, { ownerId: owner.id, nome: `Barbearia ${ctx.runId}` });
 	// O barbeiro do dono nasce antes do primeiro login, para a API não criar outro.
-	const ownerBarber = await fixtures.createBarber(ctx, { shopId: shop.id, userId: owner.id, nome: ownerName, cargo: "dono" });
-	const barbers = [];
+	const ownerProfissional = await fixtures.createProfissional(ctx, { shopId: shop.id, userId: owner.id, nome: ownerName, cargo: "dono" });
+	const profissionais = [];
 	for (const nome of others) {
-		barbers.push({ nome, ...(await fixtures.createBarber(ctx, { shopId: shop.id, nome })) });
+		profissionais.push({ nome, ...(await fixtures.createProfissional(ctx, { shopId: shop.id, nome })) });
 	}
 	let staff = null;
 	if (withStaff) {
 		const user = await fixtures.createUser(ctx, { nome: `Equipe ${ctx.runId}` });
-		const barber = await fixtures.createBarber(ctx, { shopId: shop.id, userId: user.id, nome: `Equipe ${ctx.runId}` });
-		staff = { user, barber };
+		const profissional = await fixtures.createProfissional(ctx, { shopId: shop.id, userId: user.id, nome: `Equipe ${ctx.runId}` });
+		staff = { user, profissional };
 	}
 
 	const session = await loginApi(owner);
 	const api = apiFor(session);
-	await sql("UPDATE formas_pagamento SET ativo = false WHERE barbearia_id = $1 AND codigo = 'outro'", [shop.id]);
-	await sql("UPDATE formas_pagamento SET taxa_percentual = 3.5 WHERE barbearia_id = $1 AND codigo = 'cartao_credito'", [shop.id]);
+	await sql("UPDATE formas_pagamento SET ativo = false WHERE negocio_id = $1 AND codigo = 'outro'", [shop.id]);
+	await sql("UPDATE formas_pagamento SET taxa_percentual = 3.5 WHERE negocio_id = $1 AND codigo = 'cartao_credito'", [shop.id]);
 	const methods = Object.fromEntries((await api("GET", "/payment-methods")).map((m) => [m.code, m]));
 
 	return {
 		ctx,
 		owner,
 		shop,
-		ownerBarber,
-		barbers,
+		ownerProfissional,
+		profissionais,
 		staff,
 		methods,
 		session,

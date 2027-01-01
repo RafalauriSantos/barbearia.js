@@ -25,18 +25,18 @@ function normalizeText(value?: string | null): string {
 		.toLowerCase();
 }
 
-export function isOwnBarber(barber?: any, user?: any): boolean {
-	if (!barber || !user) return false;
+export function isOwnProfissional(profissional?: any, user?: any): boolean {
+	if (!profissional || !user) return false;
 
-	if (user.barbeiro_id && barber.id === user.barbeiro_id) return true;
-	if (user.id && barber.usuario_id === user.id) return true;
-	if (user.id && barber.id === user.id) return true;
+	if (user.profissional_id && profissional.id === user.profissional_id) return true;
+	if (user.id && profissional.usuario_id === user.id) return true;
+	if (user.id && profissional.id === user.id) return true;
 
-	const barberEmail = normalizeText(barber.email);
+	const profissionalEmail = normalizeText(profissional.email);
 	const userEmail = normalizeText(user.email);
-	if (barberEmail && userEmail && barberEmail === userEmail) return true;
+	if (profissionalEmail && userEmail && profissionalEmail === userEmail) return true;
 
-	const barberName = normalizeText(barber.name || barber.nome);
+	const nomeProfissional = normalizeText(profissional.name || profissional.nome);
 	const userName = normalizeText(user.nome || user.name);
-	return Boolean(barberName && userName && barberName === userName);
+	return Boolean(nomeProfissional && userName && nomeProfissional === userName);
 }

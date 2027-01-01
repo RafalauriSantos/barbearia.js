@@ -11,9 +11,9 @@ import {
 import {
 	formatDayKey,
 	getCachedAppointmentsForDay,
-	getCachedBarbers,
+	getCachedProfissionais,
 	getAppointmentsForDayWithFilters,
-	loadBarbers,
+	loadProfissionais,
 } from "@/lib/store";
 import { useAuth } from "@/context/AuthContext";
 
@@ -23,26 +23,26 @@ function normalizeText(value?: string | null): string {
 		.toLowerCase();
 }
 
-function isOwnerBarber(barber?: any, user?: any): boolean {
-	if (!barber || !user) return false;
+function isOwnerProfissional(profissional?: any, user?: any): boolean {
+	if (!profissional || !user) return false;
 
-	if (user.barbeiro_id && barber.id === user.barbeiro_id) return true;
-	if (user.id && barber.usuario_id === user.id) return true;
+	if (user.profissional_id && profissional.id === user.profissional_id) return true;
+	if (user.id && profissional.usuario_id === user.id) return true;
 
-	const barberEmail = normalizeText(barber.email);
+	const profissionalEmail = normalizeText(profissional.email);
 	const userEmail = normalizeText(user.email);
-	if (barberEmail && userEmail && barberEmail === userEmail) return true;
+	if (profissionalEmail && userEmail && profissionalEmail === userEmail) return true;
 
-	const barberName = normalizeText(barber.name || barber.nome);
+	const nomeProfissional = normalizeText(profissional.name || profissional.nome);
 	const userName = normalizeText(user.nome || user.name);
-	return Boolean(barberName && userName && barberName === userName);
+	return Boolean(nomeProfissional && userName && nomeProfissional === userName);
 }
 
-function getOwnerBarberIds(barbers: any[], user?: any): Set<string> {
+function getOwnerProfissionalIds(profissionais: any[], user?: any): Set<string> {
 	const ids = new Set<string>();
-	if (user?.barbeiro_id) ids.add(user.barbeiro_id);
-	for (const barber of barbers) {
-		if (isOwnerBarber(barber, user)) ids.add(barber.id);
+	if (user?.profissional_id) ids.add(user.profissional_id);
+	for (const profissional of profissionais) {
+		if (isOwnerProfissional(profissional, user)) ids.add(profissional.id);
 	}
 	return ids;
 }
@@ -72,31 +72,31 @@ export default function TeamPage() {
 	const initialDate = new Date();
 	const initialDayKey = formatDayKey(initialDate);
 	const initialAppointments = getCachedAppointmentsForDay(initialDayKey);
-	const initialBarbers = getCachedBarbers();
+	const initialProfissionais = getCachedProfissionais();
 	const [currentDate, setCurrentDate] = useState(initialDate);
 	const [appointments, setAppointments] = useState(initialAppointments || []);
-	const [barbers, setBarbers] = useState(initialBarbers || []);
+	const [profissionais, setProfissionais] = useState(initialProfissionais || []);
 	const [isLoading, setIsLoading] = useState(
-		!(initialAppointments && initialBarbers),
+		!(initialAppointments && initialProfissionais),
 	);
-	const hasLoadedRef = useRef(Boolean(initialAppointments && initialBarbers));
+	const hasLoadedRef = useRef(Boolean(initialAppointments && initialProfissionais));
 	const [errorMessage, setErrorMessage] = useState("");
 	const [teamSheetOpen, setTeamSheetOpen] = useState(false);
 	const dayKey = formatDayKey(currentDate);
-	const ownerBarberIds = useMemo(
-		() => getOwnerBarberIds(barbers, user),
-		[barbers, user],
+	const ownerProfissionalIds = useMemo(
+		() => getOwnerProfissionalIds(profissionais, user),
+		[profissionais, user],
 	);
-	const teamBarbers = useMemo(
-		() => barbers.filter((barber: any) => !ownerBarberIds.has(barber.id)),
-		[barbers, ownerBarberIds],
+	const teamProfissionais = useMemo(
+		() => profissionais.filter((profissional: any) => !ownerProfissionalIds.has(profissional.id)),
+		[profissionais, ownerProfissionalIds],
 	);
 	const teamAppointments = useMemo(
 		() =>
 			appointments.filter(
-				(appointment: any) => !ownerBarberIds.has(appointment.barbeiro_id),
+				(appointment: any) => !ownerProfissionalIds.has(appointment.profissional_id),
 			),
-		[appointments, ownerBarberIds],
+		[appointments, ownerProfissionalIds],
 	);
 
 	const reload = useCallback(async () => {
@@ -119,15 +119,15 @@ export default function TeamPage() {
 		}
 	}, [dayKey]);
 
-	const reloadBarbers = useCallback(async () => {
+	const reloadProfissionais = useCallback(async () => {
 		const hasLoaded = hasLoadedRef.current;
 		try {
-			const list = await loadBarbers({ force: true });
-			setBarbers(list);
+			const list = await loadProfissionais({ force: true });
+			setProfissionais(list);
 			return list;
 		} catch (error) {
 			if (!hasLoaded) {
-				setBarbers([]);
+				setProfissionais([]);
 			}
 			setErrorMessage((error as any)?.message || "Falha ao carregar barbeiros.");
 			return [];
@@ -135,8 +135,8 @@ export default function TeamPage() {
 	}, []);
 
 	const reloadAll = useCallback(async () => {
-		await Promise.all([reload(), reloadBarbers()]);
-	}, [reload, reloadBarbers]);
+		await Promise.all([reload(), reloadProfissionais()]);
+	}, [reload, reloadProfissionais]);
 
 	useEffect(() => {
 		if (!isAdmin) return;
@@ -206,7 +206,7 @@ export default function TeamPage() {
 
 			<AdminDashboard
 				dayKey={dayKey}
-				barbers={teamBarbers}
+				profissionais={teamProfissionais}
 				appointments={teamAppointments}
 				isLoading={isLoading}
 				errorMessage={errorMessage}
