@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { useTerms } from "@/context/TermsContext";
 import { BaseModal } from "@/components/BaseModal";
 import { Notice } from "@/components/ScreenPrimitives";
 import {
@@ -72,6 +73,7 @@ interface ReceivablesPanelProps {
 
 export function ReceivablesPanel({ status, startDate, endDate, onChanged }: ReceivablesPanelProps) {
 	const { user } = useAuth();
+	const { profissional: termoProfissional } = useTerms();
 	const isAdmin = user?.role === "admin";
 	const [search, setSearch] = useState("");
 	const [rows, setRows] = useState<any[]>([]);
@@ -304,7 +306,7 @@ export function ReceivablesPanel({ status, startDate, endDate, onChanged }: Rece
 						</div>
 						<Field label="Horário"><input type="time" value={form.debt_time} onChange={(e) => setForm((current) => ({ ...current, debt_time: e.target.value }))} className={inputClass} /></Field>
 						<Field label="Vencimento"><input type="date" value={form.due_date} onChange={(e) => setForm((current) => ({ ...current, due_date: e.target.value }))} className={inputClass} /></Field>
-						{isAdmin && <Field label="Barbeiro"><select required value={form.profissional_id} onChange={(e) => setForm((current) => ({ ...current, profissional_id: e.target.value }))} className={inputClass}><option value="">Selecione</option>{profissionais.map((profissional) => <option key={profissional.id} value={profissional.id}>{profissional.name}</option>)}</select></Field>}
+						{isAdmin && <Field label={termoProfissional.singular}><select required value={form.profissional_id} onChange={(e) => setForm((current) => ({ ...current, profissional_id: e.target.value }))} className={inputClass}><option value="">Selecione</option>{profissionais.map((profissional) => <option key={profissional.id} value={profissional.id}>{profissional.name}</option>)}</select></Field>}
 						<Field label="Observações"><textarea rows={3} value={form.notes} onChange={(e) => setForm((current) => ({ ...current, notes: e.target.value }))} className={inputClass} /></Field>
 						<button type="submit" disabled={isSaving} className="w-full rounded-md bg-foreground py-3 font-mono-ui text-sm text-primary-foreground disabled:opacity-60">{isSaving ? "Salvando..." : "Salvar dívida"}</button>
 					</form>

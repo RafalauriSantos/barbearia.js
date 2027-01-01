@@ -11,7 +11,23 @@ const fotoProfissionalSchema = z.object({
 	mimeType: z.enum(["image/jpeg", "image/png", "image/webp"]).optional(),
 });
 
+const termoTexto = z
+	.string()
+	.trim()
+	.min(1)
+	.max(30)
+	.regex(/^\p{L}[\p{L} -]*$/u, "Use apenas letras, espacos e hifen");
+
+const termoSchema = z.object({ singular: termoTexto, plural: termoTexto });
+
+const termosSchema = z.object({
+	profissional: termoSchema.optional(),
+	cliente: termoSchema.optional(),
+	atendimento: termoSchema.optional(),
+});
+
 const profileSchema = z.object({
+	termos: termosSchema.optional(),
 	nomeNegocio: z.string().trim().min(1).max(120).optional(),
 	nomeProfissional: z.string().trim().min(1).max(120).optional(),
 	fotoProfissional: fotoProfissionalSchema.optional(),

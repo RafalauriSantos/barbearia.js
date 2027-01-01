@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTerms } from "@/context/TermsContext";
 import { formatCurrency } from "@/lib/store";
 
 function getAdminRows(summary: any) {
@@ -16,6 +17,7 @@ export function FinancialSummaryCompact({
 	isLoading = false,
 	showBreakdown = false,
 }: FinancialSummaryCompactProps) {
+	const { profissional: termoProfissional } = useTerms();
 	const [expanded, setExpanded] = useState(false);
 
 	const isAdmin = summary?.type === "admin";
@@ -77,7 +79,7 @@ export function FinancialSummaryCompact({
 						</div>
 						<div className="rounded-md bg-background-deep px-3 py-2">
 							<p className="font-mono-ui text-[10px] text-foreground-faint">
-								Barbearia
+								Negócio
 							</p>
 							<p className="font-value text-base text-foreground">
 								{formatCurrency(negocio)}
@@ -100,7 +102,7 @@ export function FinancialSummaryCompact({
 							type="button"
 							onClick={() => setExpanded((prev) => !prev)}
 							className="rounded-md border border-border px-3 py-2 font-mono-ui text-[10px] text-foreground-faint transition-colors hover:bg-secondary hover:text-foreground">
-							{expanded ? "Fechar equipe" : "Ver por barbeiro"}
+							{expanded ? "Fechar equipe" : `Ver por ${termoProfissional.singular.toLowerCase()}`}
 						</button>
 
 						{expanded && (
@@ -119,7 +121,7 @@ export function FinancialSummaryCompact({
 										</div>
 										<div className="mt-2 grid grid-cols-3 gap-2 text-[11px] text-foreground-faint">
 											<span>Liq. {formatCurrency(row.total_liquido)}</span>
-											<span>Barbeiro {formatCurrency(row.parte_profissional)}</span>
+											<span>{termoProfissional.singular} {formatCurrency(row.parte_profissional)}</span>
 											<span>Loja {formatCurrency(row.parte_negocio)}</span>
 										</div>
 									</div>

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { BaseModal } from "@/components/BaseModal";
+import { useTerms } from "@/context/TermsContext";
 import {
 	getCachedProducts,
 	getCachedServices,
@@ -97,6 +98,7 @@ export function AppointmentDialog({
 	onSave,
 	onError,
 }: AppointmentDialogProps) {
+	const { profissional: termoProfissional } = useTerms();
 	const initialCatalogRef = useRef<{
 		services: CatalogItem[] | null;
 		products: CatalogItem[] | null;
@@ -354,7 +356,7 @@ export function AppointmentDialog({
 		}
 
 		if (canChooseProfissional && !profissionalId) {
-			const message = "Selecione o barbeiro do atendimento.";
+			const message = `Campo obrigatório: ${termoProfissional.singular}.`;
 			setErrorMessage(message);
 			if (onError) onError(message);
 			return;
@@ -711,7 +713,7 @@ export function AppointmentDialog({
 				{canChooseProfissional && (
 					<div className="rounded-lg border border-border bg-card p-4">
 						<label className="mb-1 block font-mono-ui text-[10px] text-foreground-faint">
-							Barbeiro
+							{termoProfissional.singular}
 						</label>
 						<select
 							value={profissionalId}

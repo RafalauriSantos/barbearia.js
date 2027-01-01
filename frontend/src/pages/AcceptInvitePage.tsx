@@ -119,17 +119,17 @@ export default function AcceptInvitePage() {
 					:	<form onSubmit={handleSubmit} className="space-y-3">
 							<div className="rounded-md bg-background-deep px-3 py-3">
 								<p className="font-mono-ui text-[10px] text-foreground-faint">
-									Barbearia
+									Negócio
 								</p>
 								<p className="mt-1 font-client text-sm text-foreground">
-									{invite?.negocio?.nome || "Barbearia"}
+									{invite?.negocio?.nome || "Negócio"}
 								</p>
 								<p className="mt-1 font-mono-ui text-[10px] text-foreground-faint">
 									Acesso para {nomeProfissional}
 								</p>
 							</div>
 							<p className="font-client text-sm leading-snug text-foreground-faint">
-								Crie uma senha para acessar a agenda da barbearia.
+								Crie uma senha para acessar a agenda do negócio.
 							</p>
 
 							{errorMessage && (

@@ -146,7 +146,7 @@ describe("SettingsPage", () => {
 			</MemoryRouter>,
 		);
 
-		fireEvent.change(await screen.findByLabelText("Nome da barbearia"), {
+		fireEvent.change(await screen.findByLabelText("Nome do negócio"), {
 			target: { value: "Marque’s Barbearia Prime" },
 		});
 		fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
@@ -162,6 +162,7 @@ describe("SettingsPage", () => {
 					closingTime: "18:00",
 					appointmentDuration: 30,
 					scheduleInterval: 30,
+					termos: {},
 				}),
 			);
 		});

@@ -62,7 +62,7 @@ export function useAgendaTeam({ user, isAdmin, initialCache, setErrorMessage }: 
 			})
 			.catch((error: any) => {
 				if (!initialCache.profissionais) setProfissionais([]);
-				setErrorMessage(error?.message || "Falha ao carregar barbeiros.");
+				setErrorMessage(error?.message || "Falha ao carregar a equipe.");
 			});
 	}, [initialCache.profissionais, isAdmin, user]);
 

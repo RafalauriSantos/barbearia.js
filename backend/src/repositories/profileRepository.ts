@@ -33,6 +33,7 @@ async function findProfissional(user: any) {
 function toProfile({ shop, profissional }: { shop: any; profissional: any }) {
 	return {
 		nomeNegocio: shop?.nome || "",
+		termos: shop?.termos || {},
 		phone: shop?.telefone || "",
 		address: shop?.endereco || "",
 		openingTime: shop?.horario_abertura?.slice(0, 5) || "08:00",
@@ -77,6 +78,7 @@ export async function upsert(payload: Record<string, any>, user: any) {
 		if (payload.scheduleInterval !== undefined) {
 			shopUpdates.intervalo_agenda_min = payload.scheduleInterval;
 		}
+		if (payload.termos !== undefined) shopUpdates.termos = payload.termos;
 
 		if (Object.keys(shopUpdates).length > 0) {
 			const { data, error } = await supabase

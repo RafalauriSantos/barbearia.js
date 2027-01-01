@@ -133,6 +133,7 @@ export async function createProfissionalInvite(profissionalId: string, payload: 
 		to: email,
 		profissionalName: profissional.nome || profissional.name,
 		shopName: invite.negocio?.nome,
+		profissionalTermo: invite.negocio?.termos?.profissional?.singular,
 		inviteUrl,
 	}, runtimeEnv);
 

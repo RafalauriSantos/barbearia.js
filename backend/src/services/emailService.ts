@@ -433,11 +433,13 @@ export async function sendProfissionalInviteEmail({
 	to,
 	profissionalName,
 	shopName,
+	profissionalTermo,
 	inviteUrl,
 }: {
 	to: string;
 	profissionalName?: string;
 	shopName?: string;
+	profissionalTermo?: string;
 	inviteUrl: string;
 }, runtimeEnv?: any) {
 	const brandName = getBrandName(shopName, runtimeEnv);
@@ -447,7 +449,7 @@ export async function sendProfissionalInviteEmail({
 		subject: `Convite para acessar ${brandName}`,
 		html: buildEmailTemplate({
 			title: "Convite para a agenda",
-			body: `Voce foi convidado para acessar a agenda como profissional${profissionalName ? ` (${profissionalName})` : ""}.<br/><br/>Se o botao nao abrir, copie este link:<br/><a href="${inviteUrl}">${inviteUrl}</a>`,
+			body: `Voce foi convidado para acessar a agenda como ${(profissionalTermo || "profissional").toLowerCase()}${profissionalName ? ` (${profissionalName})` : ""}.<br/><br/>Se o botao nao abrir, copie este link:<br/><a href="${inviteUrl}">${inviteUrl}</a>`,
 			ctaUrl: inviteUrl,
 			ctaText: "Criar acesso",
 		}),

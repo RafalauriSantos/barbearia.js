@@ -26,7 +26,7 @@ describe("getAvatarColor", () => {
 });
 
 describe("isOwnProfissional", () => {
-	it("e falso sem barbeiro ou sem usuario", () => {
+	it("e falso sem profissional ou sem usuario", () => {
 		expect(isOwnProfissional(undefined, { id: "1" })).toBe(false);
 		expect(isOwnProfissional({ id: "1" }, undefined)).toBe(false);
 	});
@@ -47,7 +47,7 @@ describe("isOwnProfissional", () => {
 		expect(isOwnProfissional({ id: "b1", nome: "Ana Paula" }, { id: "u2", name: "ana paula" })).toBe(true);
 	});
 
-	it("e falso para outro barbeiro", () => {
+	it("e falso para outro profissional", () => {
 		expect(
 			isOwnProfissional(
 				{ id: "b2", usuario_id: "u9", email: "b@x.com", name: "Beto" },

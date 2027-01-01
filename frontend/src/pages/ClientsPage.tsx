@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BaseModal } from "@/components/BaseModal";
 import { BottomNav } from "@/components/BottomNav";
+import { useTerms } from "@/context/TermsContext";
 
 function Sheet({ title, eyebrow, onClose, children }: { title: string; eyebrow?: string; onClose: () => void; children: React.ReactNode }) {
 	return (
@@ -115,6 +116,7 @@ function FixedClientCard({
 	onSchedule,
 	isSubmitting,
 }: any) {
+	const { atendimento: termoAtendimento } = useTerms();
 	const totalCuts = Number(client.package_total_cuts || 0);
 	const progress =
 		totalCuts > 0 ?
@@ -147,7 +149,7 @@ function FixedClientCard({
 					onClick={() => onAddUso(client)}
 					disabled={isSubmitting}
 					className="shrink-0 rounded-md bg-foreground px-4 py-2 min-h-11 flex items-center justify-center font-client text-xs font-bold text-primary-foreground disabled:opacity-60">
-					Corte
+					{termoAtendimento.singular}
 				</button>
 			</div>
 
@@ -194,7 +196,7 @@ function FixedClientCard({
 			<div className="mt-4 space-y-2">
 				{latestCuts.length === 0 ?
 					<p className="rounded-md border border-dashed border-border px-3 py-3 font-client text-sm text-foreground-faint">
-						Nenhum corte registrado ainda.
+						Nenhum registro ainda.
 					</p>
 				:	latestCuts.map((cut: any) => (
 						<div
@@ -261,6 +263,8 @@ function FixedClientCard({
 }
 
 export default function ClientsPage() {
+	const { atendimento: termoAtendimento } = useTerms();
+	const atendimentoLower = termoAtendimento.singular.toLowerCase();
 	const cachedFixed = getCachedFixedClients();
 	const cachedWaitlist = getCachedWaitlist();
 	const cachedPaymentMethods = getCachedPaymentMethods();
@@ -486,7 +490,7 @@ export default function ClientsPage() {
 			closeSheets();
 			await reload();
 		} catch (error) {
-			setErrorMessage((error as any)?.message || "Falha ao registrar corte.");
+			setErrorMessage((error as any)?.message || `Falha ao registrar ${atendimentoLower}.`);
 		} finally {
 			setIsSubmitting(false);
 		}
@@ -526,14 +530,14 @@ export default function ClientsPage() {
 
 	const removeUso = async (client: any, cut: any) => {
 		if (isSubmitting) return;
-		if (!window.confirm("Excluir este corte do pacote?")) return;
+		if (!window.confirm("Excluir este registro do pacote?")) return;
 		setIsSubmitting(true);
 		setErrorMessage("");
 		try {
 			await deleteFixedClientUso(client.id, cut.id);
 			await reload();
 		} catch (error) {
-			setErrorMessage((error as any)?.message || "Falha ao excluir corte.");
+			setErrorMessage((error as any)?.message || "Falha ao excluir registro.");
 		} finally {
 			setIsSubmitting(false);
 		}
@@ -790,7 +794,7 @@ export default function ClientsPage() {
 							</Field>
 						</div>
 						<div className="grid grid-cols-2 gap-3">
-							<Field label="Total do pacote de cortes">
+							<Field label={`Total do pacote de ${termoAtendimento.plural.toLowerCase()}`}>
 								<TextInput
 									type="number"
 									min="0"
@@ -831,7 +835,7 @@ export default function ClientsPage() {
 			{usoClient && (
 				<Sheet
 					eyebrow="Pacote"
-					title={`Corte de ${usoClient.name}`}
+					title={`${termoAtendimento.singular} de ${usoClient.name}`}
 					onClose={closeSheets}>
 					<form onSubmit={handleUsoSubmit} className="space-y-3">
 						{formError && (
@@ -953,7 +957,7 @@ export default function ClientsPage() {
 							type="submit"
 							disabled={isSubmitting}
 							className="w-full rounded-md bg-foreground py-3 font-mono-ui text-sm text-primary-foreground disabled:opacity-60">
-							{isSubmitting ? "Salvando..." : editingUsoId ? "Confirmar recebimento" : "Registrar corte"}
+							{isSubmitting ? "Salvando..." : editingUsoId ? "Confirmar recebimento" : `Registrar ${atendimentoLower}`}
 						</button>
 					</form>
 				</Sheet>
@@ -1007,7 +1011,7 @@ export default function ClientsPage() {
 									setWaitForm((prev) => ({ ...prev, notes: event.target.value }))
 								}
 								disabled={isSubmitting}
-								placeholder="Mensagem, urgencia ou detalhe do corte"
+								placeholder="Mensagem, urgencia ou outro detalhe"
 							/>
 						</Field>
 						<button

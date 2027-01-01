@@ -26,9 +26,9 @@ import TeamPage from "./pages/TeamPage";
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 const SITE_URL = "https://barbearia-app.pages.dev";
-const LANDING_TITLE = `${APP_NAME} | Sistema de agenda e caixa para barbearias`;
+const LANDING_TITLE = `${APP_NAME} | Sistema de agenda e caixa para negócios de serviços`;
 const LANDING_DESCRIPTION =
-	"Sistema simples para barbearias controlarem agenda, caixa, equipe, produtos, despesas e fiados em um painel operacional.";
+	"Sistema simples para negócios de serviços controlarem agenda, caixa, equipe, produtos, despesas e fiados em um painel operacional.";
 const LAST_PATH_KEY = "gestor_barbearia_last_path";
 
 function upsertMeta(selector: string, attributes: Record<string, string>) {

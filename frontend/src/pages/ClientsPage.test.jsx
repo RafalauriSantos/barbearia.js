@@ -64,7 +64,7 @@ describe("ClientsPage", () => {
 			</MemoryRouter>,
 		);
 
-		fireEvent.click(await screen.findByRole("button", { name: "Corte" }));
+		fireEvent.click(await screen.findByRole("button", { name: "Atendimento" }));
 		fireEvent.change(screen.getByLabelText("Valor"), {
 			target: { value: "45,00" },
 		});
@@ -77,7 +77,7 @@ describe("ClientsPage", () => {
 		fireEvent.change(screen.getByLabelText("Data do pagamento"), {
 			target: { value: "2026-06-15" },
 		});
-		fireEvent.click(screen.getByRole("button", { name: "Registrar corte" }));
+		fireEvent.click(screen.getByRole("button", { name: "Registrar atendimento" }));
 
 		await waitFor(() => {
 			expect(storeMock.addFixedClientUso).toHaveBeenCalledWith("client-1", {

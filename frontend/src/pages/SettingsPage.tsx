@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
+import { DEFAULT_TERMS, useTerms, type Term, type TermKey } from "@/context/TermsContext";
 import { Notice } from "@/components/ScreenPrimitives";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { getBrandedShopName } from "@/lib/brand";
@@ -24,6 +25,16 @@ const AVATAR_OUTPUT_SIZE = 512;
 const AVATAR_OUTPUT_QUALITIES = [0.9, 0.82, 0.72, 0.62];
 const DEFAULT_AVATAR_FOCUS = { x: 50, y: 50 };
 const DEFAULT_AVATAR_ZOOM = 1;
+const TERM_KEYS = Object.keys(DEFAULT_TERMS) as TermKey[];
+
+function termosToDraft(raw: any): Record<TermKey, Term> {
+	return Object.fromEntries(
+		TERM_KEYS.map((key) => [
+			key,
+			{ singular: raw?.[key]?.singular || "", plural: raw?.[key]?.plural || "" },
+		]),
+	) as Record<TermKey, Term>;
+}
 
 function clamp(value: number, min: number, max: number): number {
 	return Math.min(Math.max(value, min), max);
@@ -317,6 +328,7 @@ function parsePercentInput(value: any) {
 export default function SettingsPage() {
 	const navigate = useNavigate();
 	const { logout, user } = useAuth();
+	const { profissional: termoProfissional } = useTerms();
 	const isAdmin = user?.role === "admin";
 	const initialProfileRef = useRef(null);
 	if (initialProfileRef.current === null) {
@@ -355,6 +367,7 @@ export default function SettingsPage() {
 	const [avatarFocus, setAvatarFocus] = useState(DEFAULT_AVATAR_FOCUS);
 	const [avatarZoom, setAvatarZoom] = useState(DEFAULT_AVATAR_ZOOM);
 	const [removerFotoProfissional, setRemoverFotoProfissional] = useState(false);
+	const [termos, setTermos] = useState(() => termosToDraft(initialProfile?.termos));
 	const [isLoading, setIsLoading] = useState(!initialProfile);
 	const [paymentMethods, setPaymentMethods] = useState<any[]>(initialPaymentMethods);
 	const [paymentDrafts, setPaymentDrafts] = useState<Record<string, string>>(() =>
@@ -395,6 +408,7 @@ export default function SettingsPage() {
 						String(profile?.scheduleInterval || DEFAULT_SCHEDULE_INTERVAL),
 					);
 					setNomeProfissional(profile?.nomeProfissional || "");
+					setTermos(termosToDraft(profile?.termos));
 					setFotoProfissionalUrl(
 						profile?.fotoProfissionalUrl || profile?.photo_url || "",
 					);
@@ -594,6 +608,19 @@ export default function SettingsPage() {
 			return;
 		}
 
+		// Vazio = padrão: só entram os termos com singular e plural preenchidos.
+		const termosPayload: Record<string, Term> = {};
+		for (const key of TERM_KEYS) {
+			const singular = termos[key].singular.trim();
+			const plural = termos[key].plural.trim();
+			if (isAdmin && !singular !== !plural) {
+				setErrorMessage(`Preencha singular e plural de "${DEFAULT_TERMS[key].singular}", ou deixe os dois vazios.`);
+				setSuccessMessage("");
+				return;
+			}
+			if (singular) termosPayload[key] = { singular, plural };
+		}
+
 		setIsSaving(true);
 		setErrorMessage("");
 		setSuccessMessage("");
@@ -623,6 +650,7 @@ export default function SettingsPage() {
 					closingTime,
 					appointmentDuration: durationValue,
 					scheduleInterval: intervalValue,
+					termos: termosPayload,
 				});
 			}
 
@@ -791,7 +819,7 @@ export default function SettingsPage() {
 						</h2>
 						<div className="flex flex-wrap gap-1.5">
 							<SettingsPill tone="green">
-								{isAdmin ? "Dono da barbearia" : "Barbeiro"}
+								{isAdmin ? "Dono do negócio" : termoProfissional.singular}
 							</SettingsPill>
 							<SettingsPill>{getBrandedShopName(nomeNegocio)}</SettingsPill>
 						</div>
@@ -848,18 +876,18 @@ export default function SettingsPage() {
 								/>
 								<ReadOnlyCell
 									label="Cargo"
-									value={isAdmin ? "Dono" : "Barbeiro"}
+									value={isAdmin ? "Dono" : termoProfissional.singular}
 								/>
 							</GridPair>
 						</FieldGroup>
 					</SettingsSection>
 
-					<SettingsSection label="Barbearia">
+					<SettingsSection label="Negócio">
 						<FieldGroup>
 							{isAdmin ?
 								<>
 									<GroupItem>
-										<VerticalField id="nomeNegocio" label="Nome da barbearia">
+										<VerticalField id="nomeNegocio" label="Nome do negócio">
 											<input
 												id="nomeNegocio"
 												name="nomeNegocio"
@@ -904,18 +932,51 @@ export default function SettingsPage() {
 							:	<>
 									<GroupItem>
 										<ReadOnlyCell
-											label="Nome da barbearia"
+											label="Nome do negócio"
 											value={getBrandedShopName(nomeNegocio)}
 										/>
 									</GroupItem>
 									<ReadOnlyCell
 										label="Permissão"
-										value="Somente o dono altera dados da barbearia."
+										value="Somente o dono altera dados do negócio."
 									/>
 								</>
 							}
 						</FieldGroup>
 					</SettingsSection>
+
+					{isAdmin && (
+						<SettingsSection label="Termos do negócio">
+							<FieldGroup>
+								{TERM_KEYS.map((key) => (
+									<GridPair key={key}>
+										{(["singular", "plural"] as const).map((form) => (
+											<VerticalField
+												key={form}
+												id={`termo-${key}-${form}`}
+												label={`${DEFAULT_TERMS[key].singular} (${form})`}>
+												<input
+													id={`termo-${key}-${form}`}
+													type="text"
+													maxLength={30}
+													value={termos[key][form]}
+													placeholder={DEFAULT_TERMS[key][form]}
+													onChange={(event) =>
+														setTermos((current) => ({
+															...current,
+															[key]: { ...current[key], [form]: event.target.value },
+														}))
+													}
+													className={inputClass}
+													disabled={isSaving || isLoading}
+												/>
+											</VerticalField>
+										))}
+									</GridPair>
+								))}
+							</FieldGroup>
+						</SettingsSection>
+					)}
 
 					{isAdmin && (
 						<SettingsSection label="Recebimento">
