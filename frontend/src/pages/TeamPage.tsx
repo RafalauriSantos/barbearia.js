@@ -129,7 +129,7 @@ export default function TeamPage() {
 			if (!hasLoaded) {
 				setProfissionais([]);
 			}
-			setErrorMessage((error as any)?.message || "Falha ao carregar barbeiros.");
+			setErrorMessage((error as any)?.message || "Falha ao carregar a equipe.");
 			return [];
 		}
 	}, []);

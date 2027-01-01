@@ -98,7 +98,7 @@ export default function LoginPage() {
 					<div>
 						<BrandName size="sm" className="text-paid" />
 						<h1 className="mt-2 font-logo text-4xl leading-none text-foreground">
-							Acesso da barbearia
+							Acesso ao negócio
 						</h1>
 						<p className="mt-3 max-w-xs font-client text-sm leading-relaxed text-foreground-faint">
 							Entre para abrir a agenda do dia, registrar pagamentos e

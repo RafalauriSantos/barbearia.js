@@ -83,7 +83,7 @@ describe("AdminDashboard profissional invitations", () => {
 			/>,
 		);
 
-		expect(screen.getByText("3 barbeiros · 3 atendimentos hoje")).toBeTruthy();
+		expect(screen.getByText("Profissionais: 3 · Atendimentos hoje: 3")).toBeTruthy();
 		expect(screen.getByText("SA")).toBeTruthy();
 		expect(screen.getAllByText("Acesso liberado")).toHaveLength(2);
 		expect(screen.getByText("Agenda livre")).toBeTruthy();
@@ -182,10 +182,10 @@ describe("AdminDashboard profissional invitations", () => {
 			/>,
 		);
 
-		expect(screen.getByRole("button", { name: "Adicionar barbeiro" })).toBeTruthy();
+		expect(screen.getByRole("button", { name: "Adicionar profissional" })).toBeTruthy();
 		expect(screen.queryByPlaceholderText("Ex: João")).toBeNull();
 
-		fireEvent.click(screen.getByRole("button", { name: "Adicionar barbeiro" }));
+		fireEvent.click(screen.getByRole("button", { name: "Adicionar profissional" }));
 
 		expect(screen.getByLabelText("Nome")).toBeTruthy();
 		expect(screen.getByLabelText("Email de acesso")).toBeTruthy();

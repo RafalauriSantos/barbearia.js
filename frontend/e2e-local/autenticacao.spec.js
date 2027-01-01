@@ -334,7 +334,7 @@ test("fluxo crítico: o convite de barbeiro ignora o clique repetido enquanto es
 	const requests = recordRequests(page);
 
 	await openWithSession(page, world.session, "/team");
-	await expect(page.getByText(/barbeiros · .* atendimentos hoje/)).toBeVisible();
+	await expect(page.getByText(/Profissionais: .* · Atendimentos hoje: /)).toBeVisible();
 	await page.getByLabel("Gerenciar equipe").first().click();
 	const inviteButton = page.getByRole("button", { name: "Enviar convite" }).first();
 	await inviteButton.scrollIntoViewIfNeeded();

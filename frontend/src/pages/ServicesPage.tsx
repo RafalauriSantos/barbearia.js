@@ -302,7 +302,7 @@ export default function ServicesPage() {
 		:	"Adicione produtos para usar nos agendamentos";
 	const formLabel = tab === "services" ? "NOME DO SERVIÇO" : "NOME DO PRODUTO";
 	const formPlaceholder =
-		tab === "services" ? "Ex: Corte + Barba" : "Ex: Pomada, Shampoo";
+		tab === "services" ? "Ex: Serviço completo" : "Ex: Pomada, Shampoo";
 	const isProductsTab = tab === "products";
 	const createLabel = tab === "services" ? "Novo serviço" : "Novo produto";
 	return (

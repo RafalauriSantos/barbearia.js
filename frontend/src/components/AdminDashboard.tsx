@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronRight, Copy, Plus, Trash2, UsersRound, X } from "lucide-react";
 import { AppointmentDialog } from "@/components/AppointmentDialog";
 import { EmptyState, IconButton, Notice } from "@/components/ScreenPrimitives";
+import { useTerms } from "@/context/TermsContext";
 import { addProfissional, deleteProfissional, formatCurrency, sendProfissionalInvite } from "@/lib/store";
 
 const SLOT_START_MINUTES = 9 * 60;
@@ -202,6 +203,7 @@ function TeamProfissionalRow({ profissional, rows, dayKey, onSelect, onAdd }: an
 }
 
 function ProfissionalAgenda({ profissional, rows, slots, onBack, onAdd, onEdit }: any) {
+	const { profissional: termoProfissional } = useTerms();
 	const appointmentsByTime = getAppointmentsByTime(rows);
 
 	return (
@@ -209,7 +211,7 @@ function ProfissionalAgenda({ profissional, rows, slots, onBack, onAdd, onEdit }
 			<div className="mb-3 flex items-center justify-between gap-3">
 				<div className="min-w-0">
 					<p className="font-mono-ui text-[10px] uppercase text-foreground-faint">
-						Agenda do barbeiro
+						Agenda de {termoProfissional.singular}
 					</p>
 					<h2 className="truncate font-logo text-xl text-foreground">
 						{profissional.name}
@@ -298,6 +300,8 @@ export function AdminDashboard({
 	teamSheetOpen: controlledTeamSheetOpen,
 	onTeamSheetOpenChange,
 }: AdminDashboardProps) {
+	const { profissional: termoProfissional, atendimento: termoAtendimento } = useTerms();
+	const profissionalLower = termoProfissional.singular.toLowerCase();
 	const [dialogOpen, setDialogOpen] = useState(false);
 	const [internalTeamSheetOpen, setInternalTeamSheetOpen] = useState(false);
 	const teamSheetOpen = controlledTeamSheetOpen ?? internalTeamSheetOpen;
@@ -379,12 +383,12 @@ export function AdminDashboard({
 			setLastInviteNomeProfissional(savedName);
 			setPanelMessage(
 				created.inviteUrl ?
-					"Barbeiro salvo. Convite enviado e link pronto para copiar."
-				:	"Barbeiro salvo.",
+					"Cadastro salvo. Convite enviado e link pronto para copiar."
+				:	"Cadastro salvo.",
 			);
 			await onReload();
 		} catch (error: any) {
-			setPanelError(error.message || "Nao foi possivel salvar o barbeiro.");
+			setPanelError(error.message || "Nao foi possivel salvar o cadastro.");
 		} finally {
 			setIsSubmittingProfissional(false);
 		}
@@ -393,7 +397,7 @@ export function AdminDashboard({
 	const handleInvite = async (profissional: any) => {
 		if (invitingProfissionalId) return;
 		if (!profissional.email) {
-			setPanelError("Informe um email para este barbeiro antes de convidar.");
+			setPanelError("Informe um email antes de convidar.");
 			return;
 		}
 
@@ -429,11 +433,11 @@ export function AdminDashboard({
 		if (deletingProfissionalId) return;
 
 		if (profissional.cargo === "dono") {
-			setPanelError("Não é permitido remover o proprietário da barbearia.");
+			setPanelError("Não é permitido remover o proprietário do negócio.");
 			return;
 		}
 
-		const confirmMsg = `Deseja realmente remover ${profissional.name} da equipe? Se ele(a) tiver histórico de agendamentos, será inativado(a) para preservar o histórico financeiro.`;
+		const confirmMsg = `Deseja realmente remover ${profissional.name} da equipe? Se houver histórico de agendamentos, o cadastro será inativado para preservar o histórico financeiro.`;
 		if (!window.confirm(confirmMsg)) return;
 
 		setPanelMessage("");
@@ -443,10 +447,10 @@ export function AdminDashboard({
 		setDeletingProfissionalId(profissional.id);
 		try {
 			const res = await deleteProfissional(profissional.id);
-			setPanelMessage(res.message || "Barbeiro removido com sucesso.");
+			setPanelMessage(res.message || "Cadastro removido com sucesso.");
 			await onReload();
 		} catch (error: any) {
-			setPanelError(error.message || "Não foi possível remover o barbeiro.");
+			setPanelError(error.message || "Não foi possível remover o cadastro.");
 		} finally {
 			setDeletingProfissionalId("");
 		}
@@ -488,7 +492,7 @@ export function AdminDashboard({
 					<div className="flex items-center gap-3 py-1 text-foreground-faint">
 						<UsersRound aria-hidden="true" className="h-5 w-5 shrink-0 text-paid" strokeWidth={2} />
 						<p className="font-client text-sm sm:text-base">
-							{profissionais.length} barbeiros · {appointments.length} atendimentos hoje
+							{termoProfissional.plural}: {profissionais.length} · {termoAtendimento.plural} hoje: {appointments.length}
 						</p>
 					</div>
 
@@ -514,8 +518,8 @@ export function AdminDashboard({
 						)}
 						{profissionais.length === 0 ?
 							<EmptyState
-								title="Nenhum barbeiro da equipe cadastrado"
-								hint="Cadastre barbeiros para consultar a agenda da equipe."
+								title="Nenhum cadastro na equipe"
+								hint={`Cadastre ${termoProfissional.plural.toLowerCase()} para consultar a agenda da equipe.`}
 								action={
 									<IconButton
 										label="Gerenciar equipe"
@@ -573,7 +577,7 @@ export function AdminDashboard({
 									onClick={() => setCreateFormOpen(true)}
 									className="flex w-full items-center justify-center gap-2 rounded-md border border-paid/30 bg-paid/10 px-4 py-3 font-client text-sm font-semibold text-paid transition-colors hover:bg-paid/15">
 									<Plus aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
-									Adicionar barbeiro
+									Adicionar {profissionalLower}
 								</button>
 							:	<form
 								onSubmit={handleCreateProfissional}
@@ -581,7 +585,7 @@ export function AdminDashboard({
 								<div className="flex items-center justify-between gap-3">
 									<div>
 										<p className="font-mono-ui text-[10px] uppercase text-foreground-faint">
-											Novo barbeiro
+											Cadastrar {termoProfissional.singular}
 										</p>
 										<p className="mt-1 font-client text-sm text-foreground-faint">
 											Cadastre e envie convite de acesso.
@@ -616,7 +620,7 @@ export function AdminDashboard({
 										value={email}
 										onChange={(event) => setEmail(event.target.value)}
 										className="w-full rounded-md border border-border bg-secondary px-3 py-3 text-sm text-foreground"
-										placeholder="barbeiro@email.com"
+										placeholder="email@exemplo.com"
 										disabled={isSubmittingProfissional}
 									/>
 								</div>
@@ -652,7 +656,7 @@ export function AdminDashboard({
 									type="submit"
 									disabled={isSubmittingProfissional}
 									className="w-full rounded-md bg-foreground px-4 py-3 font-mono-ui text-xs text-primary-foreground disabled:opacity-60">
-									{isSubmittingProfissional ? "Salvando..." : "Salvar barbeiro"}
+									{isSubmittingProfissional ? "Salvando..." : `Salvar ${profissionalLower}`}
 								</button>
 							</form>
 							}
@@ -718,7 +722,7 @@ export function AdminDashboard({
 														onClick={() => handleDeleteProfissional(profissional)}
 														disabled={Boolean(deletingProfissionalId || invitingProfissionalId)}
 														className="rounded-md border border-error/20 bg-error/5 p-2 font-mono-ui text-[10px] text-error hover:bg-error/10 disabled:opacity-50"
-														title="Remover barbeiro">
+														title={`Remover ${profissionalLower}`}>
 														<Trash2 className="h-3.5 w-3.5" />
 													</button>
 												)}

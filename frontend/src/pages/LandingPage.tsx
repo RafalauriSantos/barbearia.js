@@ -14,7 +14,7 @@ const metrics = [
 const journey = [
 	{
 		step: "Abrir o dia",
-		text: "Veja horários, barbeiros e pendências antes do primeiro cliente sentar.",
+		text: "Veja horários, profissionais e pendências antes do primeiro cliente sentar.",
 	},
 	{
 		step: "Atender",
@@ -27,15 +27,15 @@ const journey = [
 ];
 
 const timeline = [
-	["09:00", "Corte executivo", "Pago"],
-	["10:30", "Barba completa", "Aberto"],
-	["14:00", "Corte + barba", "Fiado"],
+	["09:00", "Serviço premium", "Pago"],
+	["10:30", "Serviço completo", "Aberto"],
+	["14:00", "Serviço combinado", "Fiado"],
 ];
 
 const highlights = [
-	["Agenda", "Dia organizado por horário, barbeiro e status."],
+	["Agenda", "Dia organizado por horário, profissional e status."],
 	["Caixa", "Entradas, produtos e despesas no mesmo fluxo."],
-	["Equipe", "Acesso separado para dono e barbeiros."],
+	["Equipe", "Acesso separado para dono e profissionais."],
 ];
 
 interface PrimaryLinkProps {
@@ -75,7 +75,7 @@ export default function LandingPage() {
 					/>
 					<img
 						src="/images/landing-hero-profissionaishop.png"
-						alt="Balcão de barbearia com tablet exibindo agenda e indicadores financeiros"
+						alt="Balcão de atendimento com tablet exibindo agenda e indicadores financeiros"
 						width="1400"
 						height="788"
 						{...({ fetchpriority: "high" } as any)}
@@ -160,7 +160,7 @@ export default function LandingPage() {
 							Feito para o balcão
 						</p>
 						<h2 className="mt-3 max-w-md text-balance font-logo text-3xl leading-none text-white sm:text-5xl">
-							A rotina da barbearia em três momentos.
+							A rotina do negócio em três momentos.
 						</h2>
 						<p className="mt-4 max-w-md text-pretty font-client text-sm leading-relaxed text-white/62">
 							O produto não tenta virar um ERP. Ele organiza o que acontece no
@@ -232,7 +232,7 @@ export default function LandingPage() {
 							Simples que funciona
 						</p>
 						<h2 className="mt-3 text-balance font-logo text-3xl leading-none text-white sm:text-5xl">
-							Do primeiro corte ao fechamento do caixa.
+							Do primeiro atendimento ao fechamento do caixa.
 						</h2>
 						<p className="mt-4 text-pretty font-client text-sm leading-relaxed text-white/[0.64]">
 							Cadastre serviços, acompanhe produtos, lance despesas e veja o

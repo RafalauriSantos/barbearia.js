@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
+import { TermsProvider } from "@/context/TermsContext";
 
 function SessionLoading() {
 	return (
@@ -32,7 +33,9 @@ export default function AuthGate({ requireAuth = false }: { requireAuth?: boolea
 
 	return (
 		<AuthProvider>
-			{requireAuth ? <RequireAuth>{content}</RequireAuth> : content}
+			<TermsProvider>
+				{requireAuth ? <RequireAuth>{content}</RequireAuth> : content}
+			</TermsProvider>
 		</AuthProvider>
 	);
 }
