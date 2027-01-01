@@ -28,8 +28,8 @@ function toPublicUser(user: any) {
 		nome: user.nome || user.name || "",
 		email: user.email,
 		role: user.role || "admin",
-		barbearia_id: user.barbearia_id || null,
-		barbeiro_id: user.barbeiro_id || null,
+		negocio_id: user.negocio_id || null,
+		profissional_id: user.profissional_id || null,
 	};
 }
 
@@ -60,7 +60,7 @@ export async function register(request: any, reply: any) {
 
 	await AuditService.record({
 		action: "USER_CREATED",
-		tenantId: user.barbearia_id,
+		negocioId: user.negocio_id,
 		userId: user.id,
 		userRole: user.role,
 		resourceType: "user",

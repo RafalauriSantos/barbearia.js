@@ -4,33 +4,33 @@ const { loadTestEnv, assertLocalOnly } = require("./support/local-guard");
 loadTestEnv();
 assertLocalOnly();
 
-const { sql, ownerWithShop, barberWithLogin, paymentMethodId, withFixtures } = require("./support/real-helpers");
+const { sql, ownerWithShop, profissionalWithLogin, paymentMethodId, withFixtures } = require("./support/real-helpers");
 
 t.setTimeout(120000);
 
 const json = (res) => JSON.parse(res.payload);
-const insertClient = async (shopId, barberId, nome) =>
-	(await sql("INSERT INTO clientes (barbearia_id, barbeiro_id, nome) VALUES ($1, $2, $3) RETURNING id", [shopId, barberId, nome]))[0].id;
-const ownerBarberId = async (shopId) => (await sql("SELECT id FROM barbeiros WHERE barbearia_id = $1 AND cargo = 'dono'", [shopId]))[0].id;
+const insertClient = async (shopId, profissionalId, nome) =>
+	(await sql("INSERT INTO clientes (negocio_id, profissional_id, nome) VALUES ($1, $2, $3) RETURNING id", [shopId, profissionalId, nome]))[0].id;
+const ownerProfissionalId = async (shopId) => (await sql("SELECT id FROM profissionais WHERE negocio_id = $1 AND cargo = 'dono'", [shopId]))[0].id;
 
-// Dono com barbearia e dois barbeiros reais (cada um com login), cada qual com um cliente fixo.
+// Dono com negocio e dois profissionais reais (cada um com login), cada qual com um cliente fixo.
 async function setupClients(ctx, app) {
 	const a = await ownerWithShop(ctx, app, "Dono Clientes");
-	const b1 = await barberWithLogin(ctx, app, a.shop, "Barbeiro Um");
-	const b2 = await barberWithLogin(ctx, app, a.shop, "Barbeiro Dois");
-	const c1 = await insertClient(a.shop.id, b1.barber.id, "Cliente do Um");
-	const c2 = await insertClient(a.shop.id, b2.barber.id, "Cliente do Dois");
+	const b1 = await profissionalWithLogin(ctx, app, a.shop, "Profissional Um");
+	const b2 = await profissionalWithLogin(ctx, app, a.shop, "Profissional Dois");
+	const c1 = await insertClient(a.shop.id, b1.profissional.id, "Cliente do Um");
+	const c2 = await insertClient(a.shop.id, b2.profissional.id, "Cliente do Dois");
 	return { ...a, b1, b2, c1, c2 };
 }
 
-t.test("barber only lists clients assigned to their own profile", (t) =>
+t.test("profissional only lists clients assigned to their own profile", (t) =>
 	withFixtures(t, async (ctx, app) => {
 		const s = await setupClients(ctx, app);
 
-		// Pede explicitamente o barbeiro do outro: o servidor deve ignorar e devolver só os dele.
-		const res = await app.inject({ method: "GET", url: `/clients/fixed?barbeiro_id=${s.b2.barber.id}`, headers: s.b1.headers });
+		// Pede explicitamente o profissional do outro: o servidor deve ignorar e devolver só os dele.
+		const res = await app.inject({ method: "GET", url: `/clients/fixed?profissional_id=${s.b2.profissional.id}`, headers: s.b1.headers });
 		t.equal(res.statusCode, 200);
-		t.same(json(res).map((c) => c.id), [s.c1], "barbeiro vê só o cliente atribuído ao próprio perfil");
+		t.same(json(res).map((c) => c.id), [s.c1], "profissional vê só o cliente atribuído ao próprio perfil");
 	}),
 );
 
@@ -41,16 +41,16 @@ t.test("paid fixed-client cut creates one linked paid appointment", (t) =>
 
 		const res = await app.inject({
 			method: "POST",
-			url: `/clients/fixed/${s.c1}/cuts`,
+			url: `/clients/fixed/${s.c1}/usos`,
 			headers: s.b1.headers,
 			payload: { date: "2026-06-15", time: "09:30", value: 45, status: "paid", payment_method_id: pix, payment_date: "2026-06-15" },
 		});
 		t.equal(res.statusCode, 201);
 
 		const appts = await sql(
-			`SELECT id, cliente_nome, cliente_id, barbeiro_id, data::text AS data, hora::text AS hora, total::float AS total,
+			`SELECT id, cliente_nome, cliente_id, profissional_id, data::text AS data, hora::text AS hora, total::float AS total,
 			        status_pagamento, forma_pagamento_id, data_pagamento::text AS data_pagamento, prazo_fiado_data, observacoes
-			 FROM agendamentos WHERE barbearia_id = $1`,
+			 FROM agendamentos WHERE negocio_id = $1`,
 			[s.shop.id],
 		);
 		t.equal(appts.length, 1, "exatamente um agendamento criado");
@@ -60,7 +60,7 @@ t.test("paid fixed-client cut creates one linked paid appointment", (t) =>
 				id: undefined,
 				cliente_nome: "Cliente do Um",
 				cliente_id: s.c1,
-				barbeiro_id: s.b1.barber.id,
+				profissional_id: s.b1.profissional.id,
 				data: "2026-06-15",
 				hora: "09:30:00",
 				total: 45,
@@ -71,7 +71,7 @@ t.test("paid fixed-client cut creates one linked paid appointment", (t) =>
 				observacoes: null,
 			},
 		);
-		const cuts = await sql("SELECT agendamento_id, pago FROM cliente_cortes WHERE cliente_id = $1", [s.c1]);
+		const cuts = await sql("SELECT agendamento_id, pago FROM cliente_usos WHERE cliente_id = $1", [s.c1]);
 		t.same(cuts, [{ agendamento_id: appts[0].id, pago: true }], "corte vinculado ao agendamento e marcado como pago");
 	}),
 );
@@ -83,17 +83,17 @@ t.test("receiving a fixed-client cut updates its linked appointment", (t) =>
 
 		const created = await app.inject({
 			method: "POST",
-			url: `/clients/fixed/${s.c1}/cuts`,
+			url: `/clients/fixed/${s.c1}/usos`,
 			headers: s.b1.headers,
 			payload: { date: "2026-06-15", time: "09:30", value: 45, status: "normal" },
 		});
 		t.equal(created.statusCode, 201);
-		const [cut] = await sql("SELECT id, agendamento_id, pago FROM cliente_cortes WHERE cliente_id = $1", [s.c1]);
+		const [cut] = await sql("SELECT id, agendamento_id, pago FROM cliente_usos WHERE cliente_id = $1", [s.c1]);
 		t.equal(cut.pago, false);
 
 		const res = await app.inject({
 			method: "PUT",
-			url: `/clients/fixed/${s.c1}/cuts/${cut.id}`,
+			url: `/clients/fixed/${s.c1}/usos/${cut.id}`,
 			headers: s.b1.headers,
 			payload: { status: "paid", payment_method_id: pix, payment_date: "2026-06-20" },
 		});
@@ -105,25 +105,25 @@ t.test("receiving a fixed-client cut updates its linked appointment", (t) =>
 			"agendamento vinculado ficou pago com a forma e a data informadas",
 		);
 		t.same(
-			await sql("SELECT agendamento_id, pago FROM cliente_cortes WHERE id = $1", [cut.id]),
+			await sql("SELECT agendamento_id, pago FROM cliente_usos WHERE id = $1", [cut.id]),
 			[{ agendamento_id: cut.agendamento_id, pago: true }],
 			"corte segue ligado ao mesmo agendamento e pago",
 		);
-		t.equal((await sql("SELECT count(*)::int AS n FROM agendamentos WHERE barbearia_id = $1", [s.shop.id]))[0].n, 1, "nenhum agendamento extra");
+		t.equal((await sql("SELECT count(*)::int AS n FROM agendamentos WHERE negocio_id = $1", [s.shop.id]))[0].n, 1, "nenhum agendamento extra");
 	}),
 );
 
-t.test("admin can list all clients or filter one barber", (t) =>
+t.test("admin can list all clients or filter one profissional", (t) =>
 	withFixtures(t, async (ctx, app) => {
 		const s = await setupClients(ctx, app);
 
 		const all = await app.inject({ method: "GET", url: "/clients/fixed", headers: s.headers });
 		t.equal(all.statusCode, 200);
-		t.same(json(all).map((c) => c.id).sort(), [s.c1, s.c2].sort(), "admin vê todos os clientes da barbearia");
+		t.same(json(all).map((c) => c.id).sort(), [s.c1, s.c2].sort(), "admin vê todos os clientes do negocio");
 
-		const one = await app.inject({ method: "GET", url: `/clients/fixed?barbeiro_id=${s.b2.barber.id}`, headers: s.headers });
+		const one = await app.inject({ method: "GET", url: `/clients/fixed?profissional_id=${s.b2.profissional.id}`, headers: s.headers });
 		t.equal(one.statusCode, 200);
-		t.same(json(one).map((c) => c.id), [s.c2], "admin filtra um barbeiro");
+		t.same(json(one).map((c) => c.id), [s.c2], "admin filtra um profissional");
 	}),
 );
 
@@ -133,7 +133,7 @@ t.test("manual debt payment stores fee snapshot and becomes cash only once", (t)
 		const card = await paymentMethodId(a.shop.id, "cartao_credito");
 		await sql("UPDATE formas_pagamento SET taxa_percentual = 2.5 WHERE id = $1", [card]);
 		const [debt] = await sql(
-			"INSERT INTO contas_receber (barbearia_id, nome_cliente, descricao, valor, data_divida) VALUES ($1, 'Devedor', 'Dívida manual', 100, '2026-06-10') RETURNING id",
+			"INSERT INTO contas_receber (negocio_id, nome_cliente, descricao, valor, data_divida) VALUES ($1, 'Devedor', 'Dívida manual', 100, '2026-06-10') RETURNING id",
 			[a.shop.id],
 		);
 		const state = async () =>
@@ -166,7 +166,7 @@ t.test("manual debt payment stores fee snapshot and becomes cash only once", (t)
 		t.equal(json(second).status, "pago");
 		t.same(await state(), expected, "segundo recebimento não altera o snapshot");
 		t.equal(
-			(await sql("SELECT count(*)::int AS n FROM audit_logs WHERE tenant_id = $1 AND action = 'RECEIVABLE_RECEIVED'", [a.shop.id]))[0].n,
+			(await sql("SELECT count(*)::int AS n FROM audit_logs WHERE negocio_id = $1 AND action = 'RECEIVABLE_RECEIVED'", [a.shop.id]))[0].n,
 			1,
 			"o recebimento entrou no caixa uma única vez",
 		);
@@ -213,6 +213,6 @@ t.test("appointment debt is paid through the appointment and keeps one source of
 			[{ status: "pago", forma_pagamento_id: pix, data_pagamento: "2026-06-20" }],
 			"cobrança refletiu o agendamento pago",
 		);
-		t.equal((await sql("SELECT count(*)::int AS n FROM contas_receber WHERE barbearia_id = $1", [a.shop.id]))[0].n, 1, "continua uma única cobrança");
+		t.equal((await sql("SELECT count(*)::int AS n FROM contas_receber WHERE negocio_id = $1", [a.shop.id]))[0].n, 1, "continua uma única cobrança");
 	}),
 );

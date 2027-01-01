@@ -32,8 +32,8 @@ async function withInviteFlow(t, fn) {
 }
 
 const sha256 = (value) => crypto.createHash("sha256").update(value).digest("hex");
-const inviteBarber = (app, headers, barberId, email) =>
-	app.inject({ method: "POST", url: `/barbers/${barberId}/invite`, headers, payload: { email } });
+const inviteProfissional = (app, headers, profissionalId, email) =>
+	app.inject({ method: "POST", url: `/profissionais/${profissionalId}/invite`, headers, payload: { email } });
 
 // Extrai o link de convite do HTML do e-mail recebido pelo servidor local.
 function inviteTokenFrom(request) {
@@ -41,30 +41,30 @@ function inviteTokenFrom(request) {
 	return match && { url: match[1], token: match[2] };
 }
 
-t.test("admin creates barber invite and dev url", (t) =>
+t.test("admin creates profissional invite and dev url", (t) =>
 	withInviteFlow(t, async (ctx, app, brevo) => {
 		const { owner, shop, headers } = await ownerWithShop(ctx, app, "Dono Convite");
-		const barber = await fx.createBarber(ctx, { shopId: shop.id, userId: null, nome: "Joao" });
+		const profissional = await fx.createProfissional(ctx, { shopId: shop.id, userId: null, nome: "Joao" });
 		const email = `fx-${ctx.runId}-convite@fixtures.invalid`;
 
-		const res = await inviteBarber(app, headers, barber.id, email);
+		const res = await inviteProfissional(app, headers, profissional.id, email);
 
 		t.equal(res.statusCode, 201);
 		const result = JSON.parse(res.payload);
 		t.equal(result.invite.email, email);
 		t.match(result.inviteUrl, /\/accept-invite\?token=/);
 
-		// Efeito no banco: convite pendente guardado só com o hash do token, e e-mail gravado no barbeiro.
+		// Efeito no banco: convite pendente guardado só com o hash do token, e e-mail gravado no profissional.
 		const token = result.inviteUrl.split("token=")[1];
-		const [row] = await sql("SELECT * FROM convites_barbeiros WHERE barbeiro_id = $1", [barber.id]);
+		const [row] = await sql("SELECT * FROM convites_profissionais WHERE profissional_id = $1", [profissional.id]);
 		t.equal(row.token_hash.length, 64);
 		t.equal(row.token_hash, sha256(token));
 		t.equal(row.email, email);
-		t.equal(row.barbearia_id, shop.id);
+		t.equal(row.negocio_id, shop.id);
 		t.equal(row.criado_por_usuario_id, owner.id);
 		t.equal(row.aceito_em, null);
 		t.equal(row.revogado_em, null);
-		t.equal((await sql("SELECT email FROM barbeiros WHERE id = $1", [barber.id]))[0].email, email);
+		t.equal((await sql("SELECT email FROM profissionais WHERE id = $1", [profissional.id]))[0].email, email);
 
 		// O e-mail chegou ao servidor local com destinatário, assunto e o mesmo link do convite.
 		t.equal(brevo.requests.length, 1, "um único envio, e foi para o servidor local");
@@ -80,13 +80,13 @@ t.test("admin creates barber invite and dev url", (t) =>
 t.test("new invite revokes the previous pending one", (t) =>
 	withInviteFlow(t, async (ctx, app, brevo) => {
 		const { shop, headers } = await ownerWithShop(ctx, app, "Dono Reconvite");
-		const barber = await fx.createBarber(ctx, { shopId: shop.id, userId: null, nome: "Joao" });
+		const profissional = await fx.createProfissional(ctx, { shopId: shop.id, userId: null, nome: "Joao" });
 		const email = `fx-${ctx.runId}-convite@fixtures.invalid`;
 
-		await inviteBarber(app, headers, barber.id, email);
-		await inviteBarber(app, headers, barber.id, email);
+		await inviteProfissional(app, headers, profissional.id, email);
+		await inviteProfissional(app, headers, profissional.id, email);
 
-		const rows = await sql("SELECT revogado_em FROM convites_barbeiros WHERE barbeiro_id = $1 ORDER BY criado_em", [barber.id]);
+		const rows = await sql("SELECT revogado_em FROM convites_profissionais WHERE profissional_id = $1 ORDER BY criado_em", [profissional.id]);
 		t.equal(rows.length, 2);
 		t.ok(rows[0].revogado_em, "primeiro convite revogado");
 		t.equal(rows[1].revogado_em, null, "segundo convite pendente");
@@ -95,12 +95,12 @@ t.test("new invite revokes the previous pending one", (t) =>
 	}),
 );
 
-t.test("accept invite creates verified user and links barber", (t) =>
+t.test("accept invite creates verified user and links profissional", (t) =>
 	withInviteFlow(t, async (ctx, app, brevo) => {
 		const { shop, headers } = await ownerWithShop(ctx, app, "Dono Aceite");
-		const barber = await fx.createBarber(ctx, { shopId: shop.id, userId: null, nome: "Joao" });
+		const profissional = await fx.createProfissional(ctx, { shopId: shop.id, userId: null, nome: "Joao" });
 		const email = `fx-${ctx.runId}-convite@fixtures.invalid`;
-		await inviteBarber(app, headers, barber.id, email);
+		await inviteProfissional(app, headers, profissional.id, email);
 		const { token } = inviteTokenFrom(brevo.requests[0]);
 
 		const info = await app.inject({ method: "GET", url: `/invites/${token}` });
@@ -111,19 +111,19 @@ t.test("accept invite creates verified user and links barber", (t) =>
 
 		t.equal(res.statusCode, 200);
 		const result = JSON.parse(res.payload);
-		t.equal(result.user.role, "barbeiro");
+		t.equal(result.user.role, "profissional");
 		t.equal(result.user.email, email);
-		t.equal(result.user.barbearia_id, shop.id);
-		t.equal(result.user.barbeiro_id, barber.id);
+		t.equal(result.user.negocio_id, shop.id);
+		t.equal(result.user.profissional_id, profissional.id);
 		t.ok(result.accessToken);
 		t.ok(result.refreshToken);
 
-		// Efeito no banco: usuário verificado criado, barbeiro vinculado a ele e convite marcado como aceito.
+		// Efeito no banco: usuário verificado criado, profissional vinculado a ele e convite marcado como aceito.
 		const [user] = await sql("SELECT id, email_verificado_em FROM usuarios WHERE email = $1", [email]);
 		t.ok(user.email_verificado_em, "usuário já verificado");
 		t.equal(result.user.id, user.id);
-		t.equal((await sql("SELECT usuario_id FROM barbeiros WHERE id = $1", [barber.id]))[0].usuario_id, user.id);
-		t.ok((await sql("SELECT aceito_em FROM convites_barbeiros WHERE barbeiro_id = $1", [barber.id]))[0].aceito_em);
+		t.equal((await sql("SELECT usuario_id FROM profissionais WHERE id = $1", [profissional.id]))[0].usuario_id, user.id);
+		t.ok((await sql("SELECT aceito_em FROM convites_profissionais WHERE profissional_id = $1", [profissional.id]))[0].aceito_em);
 
 		// A sessão devolvida e a senha criada valem de verdade.
 		const me = await app.inject({ method: "GET", url: "/auth/me", headers: { authorization: `Bearer ${result.accessToken}` } });

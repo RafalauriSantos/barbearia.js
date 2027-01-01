@@ -11,10 +11,10 @@ assertLocalOnly();
 const DEBUG_KEY = crypto.randomBytes(12).toString("hex");
 const DEFAULT_SHOP = crypto.randomUUID();
 process.env.ADMIN_DEBUG_KEY = DEBUG_KEY;
-process.env.DEFAULT_BARBEARIA_ID = DEFAULT_SHOP;
+process.env.DEFAULT_NEGOCIO_ID = DEFAULT_SHOP;
 
 const fx = require("./support/fixtures");
-const { sql, ownerWithShop, barberWithLogin, withFixtures } = require("./support/real-helpers");
+const { sql, ownerWithShop, profissionalWithLogin, withFixtures } = require("./support/real-helpers");
 
 t.setTimeout(120000);
 
@@ -23,13 +23,13 @@ const json = (res) => JSON.parse(res.payload);
 t.test("core CRUD routes respond through layered modules", (t) =>
 	withFixtures(t, async (ctx, app) => {
 		const a = await ownerWithShop(ctx, app, "Dono Domínios");
-		const renan = await barberWithLogin(ctx, app, a.shop, "Renan");
-		await sql("INSERT INTO produtos (barbearia_id, nome, preco) VALUES ($1, 'Pomada', 35)", [a.shop.id]);
+		const renan = await profissionalWithLogin(ctx, app, a.shop, "Renan");
+		await sql("INSERT INTO produtos (negocio_id, nome, preco) VALUES ($1, 'Pomada', 35)", [a.shop.id]);
 		await sql(
-			"INSERT INTO despesas (barbearia_id, descricao, valor, data) VALUES ($1, 'Aluguel', 100, '2026-04-29'), ($1, 'Energia', 80, '2026-04-01'), ($1, 'Fora do período', 50, '2026-05-15')",
+			"INSERT INTO despesas (negocio_id, descricao, valor, data) VALUES ($1, 'Aluguel', 100, '2026-04-29'), ($1, 'Energia', 80, '2026-04-01'), ($1, 'Fora do período', 50, '2026-05-15')",
 			[a.shop.id],
 		);
-		await sql("INSERT INTO lista_espera (barbearia_id, nome) VALUES ($1, 'Aguardando')", [a.shop.id]);
+		await sql("INSERT INTO lista_espera (negocio_id, nome) VALUES ($1, 'Aguardando')", [a.shop.id]);
 
 		const products = await app.inject({ method: "GET", url: "/products", headers: a.headers });
 		t.equal(products.statusCode, 200);
@@ -55,8 +55,8 @@ t.test("core CRUD routes respond through layered modules", (t) =>
 		t.equal(json(createdFixedClient).name, "Mensalista");
 		const clientId = json(createdFixedClient).id;
 		t.same(
-			await sql("SELECT nome, intervalo_dias, pacote_total_cortes FROM clientes WHERE id = $1", [clientId]),
-			[{ nome: "Mensalista", intervalo_dias: 15, pacote_total_cortes: 4 }],
+			await sql("SELECT nome, intervalo_dias, pacote_total_usos FROM clientes WHERE id = $1", [clientId]),
+			[{ nome: "Mensalista", intervalo_dias: 15, pacote_total_usos: 4 }],
 			"cliente fixo gravado no banco",
 		);
 
@@ -66,14 +66,14 @@ t.test("core CRUD routes respond through layered modules", (t) =>
 
 		const createdCut = await app.inject({
 			method: "POST",
-			url: `/clients/fixed/${clientId}/cuts`,
+			url: `/clients/fixed/${clientId}/usos`,
 			headers: a.headers,
 			payload: { date: "2026-04-29", value: 45, paid: false },
 		});
 		t.equal(createdCut.statusCode, 201);
 		t.equal(json(createdCut).id, clientId);
 		t.same(
-			await sql("SELECT data::text AS data, valor::float AS valor, pago FROM cliente_cortes WHERE cliente_id = $1", [clientId]),
+			await sql("SELECT data::text AS data, valor::float AS valor, pago FROM cliente_usos WHERE cliente_id = $1", [clientId]),
 			[{ data: "2026-04-29", valor: 45, pago: false }],
 			"corte gravado no banco",
 		);
@@ -86,31 +86,31 @@ t.test("core CRUD routes respond through layered modules", (t) =>
 			method: "POST",
 			url: "/agendamentos",
 			headers: a.headers,
-			payload: { client_name: "Cliente", day_key: "2026-04-29", time_slot: "11:00", value: 40, barbeiro_id: renan.barber.id },
+			payload: { client_name: "Cliente", day_key: "2026-04-29", time_slot: "11:00", value: 40, profissional_id: renan.profissional.id },
 		});
 		t.equal(appointment.statusCode, 201);
 		t.equal(json(appointment).client_name, "Cliente");
 		t.same(
-			await sql("SELECT barbeiro_id, data::text AS data, hora::text AS hora, total::float AS total, status_pagamento FROM agendamentos WHERE id = $1", [json(appointment).id]),
-			[{ barbeiro_id: renan.barber.id, data: "2026-04-29", hora: "11:00:00", total: 40, status_pagamento: "pendente" }],
-			"agendamento gravado no banco para o barbeiro informado",
+			await sql("SELECT profissional_id, data::text AS data, hora::text AS hora, total::float AS total, status_pagamento FROM agendamentos WHERE id = $1", [json(appointment).id]),
+			[{ profissional_id: renan.profissional.id, data: "2026-04-29", hora: "11:00:00", total: 40, status_pagamento: "pendente" }],
+			"agendamento gravado no banco para o profissional informado",
 		);
 
-		const barbers = await app.inject({ method: "GET", url: "/barbers", headers: a.headers });
-		t.equal(barbers.statusCode, 200);
-		t.ok(json(barbers).some((b) => b.name === "Renan"));
+		const profissionais = await app.inject({ method: "GET", url: "/profissionais", headers: a.headers });
+		t.equal(profissionais.statusCode, 200);
+		t.ok(json(profissionais).some((b) => b.name === "Renan"));
 
 		const profile = await app.inject({ method: "GET", url: "/profile", headers: a.headers });
 		t.equal(profile.statusCode, 200);
-		t.equal(json(profile).shopName, "Dono Domínios");
+		t.equal(json(profile).nomeNegocio, "Dono Domínios");
 
 		const updatedProfile = await app.inject({
 			method: "PUT",
 			url: "/profile",
 			headers: a.headers,
 			payload: {
-				shopName: "Gestor Barbearia Prime",
-				barberName: "Rafael",
+				nomeNegocio: "Gestor Negocio Prime",
+				nomeProfissional: "Rafael",
 				phone: "(11) 99999-9999",
 				address: "Rua Central, 100",
 				openingTime: "08:00",
@@ -122,8 +122,8 @@ t.test("core CRUD routes respond through layered modules", (t) =>
 		t.equal(updatedProfile.statusCode, 200);
 		t.equal(json(updatedProfile).appointmentDuration, 45);
 		t.same(
-			await sql("SELECT nome, duracao_atendimento_min, intervalo_agenda_min, horario_fechamento::text AS fechamento FROM barbearias WHERE id = $1", [a.shop.id]),
-			[{ nome: "Gestor Barbearia Prime", duracao_atendimento_min: 45, intervalo_agenda_min: 15, fechamento: "19:00:00" }],
+			await sql("SELECT nome, duracao_atendimento_min, intervalo_agenda_min, horario_fechamento::text AS fechamento FROM negocios WHERE id = $1", [a.shop.id]),
+			[{ nome: "Gestor Negocio Prime", duracao_atendimento_min: 45, intervalo_agenda_min: 15, fechamento: "19:00:00" }],
 			"perfil gravado no banco",
 		);
 	}),
@@ -131,41 +131,41 @@ t.test("core CRUD routes respond through layered modules", (t) =>
 
 t.test("debug routes reset only the default shop and validate the test email request", (t) =>
 	withFixtures(t, async (ctx, app) => {
-		// Barbearia padrão (a que o /reset limpa) e uma barbearia vizinha que não pode ser tocada.
+		// Negocio padrão (a que o /reset limpa) e um negocio vizinho que não pode ser tocada.
 		const defaultOwner = await fx.createUser(ctx, { nome: "Dono Padrão" });
-		await sql("INSERT INTO barbearias (id, nome, usuario_dono_id) VALUES ($1, 'Padrão', $2)", [DEFAULT_SHOP, defaultOwner.id]);
+		await sql("INSERT INTO negocios (id, nome, usuario_dono_id) VALUES ($1, 'Padrão', $2)", [DEFAULT_SHOP, defaultOwner.id]);
 		ctx.shops.push(DEFAULT_SHOP);
 		const other = await ownerWithShop(ctx, app, "Dono Vizinho");
 
 		const seed = async (shopId) => {
-			const [service] = await sql("INSERT INTO servicos (barbearia_id, nome, preco) VALUES ($1, 'Corte', 40) RETURNING id", [shopId]);
-			const [product] = await sql("INSERT INTO produtos (barbearia_id, nome, preco) VALUES ($1, 'Gel', 25) RETURNING id", [shopId]);
+			const [service] = await sql("INSERT INTO servicos (negocio_id, nome, preco) VALUES ($1, 'Corte', 40) RETURNING id", [shopId]);
+			const [product] = await sql("INSERT INTO produtos (negocio_id, nome, preco) VALUES ($1, 'Gel', 25) RETURNING id", [shopId]);
 			const [appt] = await sql(
-				"INSERT INTO agendamentos (barbearia_id, cliente_nome, data, hora, total) VALUES ($1, 'Cliente', '2026-06-15', '10:00', 65) RETURNING id",
+				"INSERT INTO agendamentos (negocio_id, cliente_nome, data, hora, total) VALUES ($1, 'Cliente', '2026-06-15', '10:00', 65) RETURNING id",
 				[shopId],
 			);
-			await sql("INSERT INTO agendamento_servicos (barbearia_id, agendamento_id, servico_id, nome_servico, preco_unitario, subtotal) VALUES ($3, $1, $2, 'Corte', 40, 40)", [appt.id, service.id, shopId]);
-			await sql("INSERT INTO agendamento_produtos (barbearia_id, agendamento_id, produto_id, nome_produto, preco_unitario, subtotal) VALUES ($3, $1, $2, 'Gel', 25, 25)", [appt.id, product.id, shopId]);
-			await sql("INSERT INTO despesas (barbearia_id, descricao, valor, data) VALUES ($1, 'Aluguel', 100, '2026-06-01')", [shopId]);
-			const [client] = await sql("INSERT INTO clientes (barbearia_id, nome) VALUES ($1, 'Fixo') RETURNING id", [shopId]);
-			await sql("INSERT INTO cliente_cortes (cliente_id, barbearia_id, data, valor) VALUES ($1, $2, '2026-06-15', 45)", [client.id, shopId]);
-			await sql("INSERT INTO lista_espera (barbearia_id, nome) VALUES ($1, 'Aguardando')", [shopId]);
-			await sql("INSERT INTO contas_receber (barbearia_id, nome_cliente, descricao, valor, data_divida) VALUES ($1, 'Devedor', 'Dívida', 30, '2026-06-10')", [shopId]);
+			await sql("INSERT INTO agendamento_servicos (negocio_id, agendamento_id, servico_id, nome_servico, preco_unitario, subtotal) VALUES ($3, $1, $2, 'Corte', 40, 40)", [appt.id, service.id, shopId]);
+			await sql("INSERT INTO agendamento_produtos (negocio_id, agendamento_id, produto_id, nome_produto, preco_unitario, subtotal) VALUES ($3, $1, $2, 'Gel', 25, 25)", [appt.id, product.id, shopId]);
+			await sql("INSERT INTO despesas (negocio_id, descricao, valor, data) VALUES ($1, 'Aluguel', 100, '2026-06-01')", [shopId]);
+			const [client] = await sql("INSERT INTO clientes (negocio_id, nome) VALUES ($1, 'Fixo') RETURNING id", [shopId]);
+			await sql("INSERT INTO cliente_usos (cliente_id, negocio_id, data, valor) VALUES ($1, $2, '2026-06-15', 45)", [client.id, shopId]);
+			await sql("INSERT INTO lista_espera (negocio_id, nome) VALUES ($1, 'Aguardando')", [shopId]);
+			await sql("INSERT INTO contas_receber (negocio_id, nome_cliente, descricao, valor, data_divida) VALUES ($1, 'Devedor', 'Dívida', 30, '2026-06-10')", [shopId]);
 		};
 		const state = async (shopId) =>
 			(
 				await sql(
 					`SELECT
-					   (SELECT count(*)::int FROM agendamentos WHERE barbearia_id = $1) AS agendamentos,
-					   (SELECT count(*)::int FROM agendamento_servicos s JOIN agendamentos a ON a.id = s.agendamento_id WHERE a.barbearia_id = $1) AS itens_servico,
-					   (SELECT count(*)::int FROM agendamento_produtos p JOIN agendamentos a ON a.id = p.agendamento_id WHERE a.barbearia_id = $1) AS itens_produto,
-					   (SELECT count(*)::int FROM despesas WHERE barbearia_id = $1) AS despesas,
-					   (SELECT count(*)::int FROM clientes WHERE barbearia_id = $1 AND ativo) AS clientes_ativos,
-					   (SELECT count(*)::int FROM cliente_cortes WHERE barbearia_id = $1) AS cortes,
-					   (SELECT count(*)::int FROM lista_espera WHERE barbearia_id = $1) AS espera,
-					   (SELECT count(*)::int FROM contas_receber WHERE barbearia_id = $1) AS receber,
-					   (SELECT count(*)::int FROM produtos WHERE barbearia_id = $1 AND ativo) AS produtos_ativos,
-					   (SELECT count(*)::int FROM servicos WHERE barbearia_id = $1 AND ativo) AS servicos_ativos`,
+					   (SELECT count(*)::int FROM agendamentos WHERE negocio_id = $1) AS agendamentos,
+					   (SELECT count(*)::int FROM agendamento_servicos s JOIN agendamentos a ON a.id = s.agendamento_id WHERE a.negocio_id = $1) AS itens_servico,
+					   (SELECT count(*)::int FROM agendamento_produtos p JOIN agendamentos a ON a.id = p.agendamento_id WHERE a.negocio_id = $1) AS itens_produto,
+					   (SELECT count(*)::int FROM despesas WHERE negocio_id = $1) AS despesas,
+					   (SELECT count(*)::int FROM clientes WHERE negocio_id = $1 AND ativo) AS clientes_ativos,
+					   (SELECT count(*)::int FROM cliente_usos WHERE negocio_id = $1) AS cortes,
+					   (SELECT count(*)::int FROM lista_espera WHERE negocio_id = $1) AS espera,
+					   (SELECT count(*)::int FROM contas_receber WHERE negocio_id = $1) AS receber,
+					   (SELECT count(*)::int FROM produtos WHERE negocio_id = $1 AND ativo) AS produtos_ativos,
+					   (SELECT count(*)::int FROM servicos WHERE negocio_id = $1 AND ativo) AS servicos_ativos`,
 					[shopId],
 				)
 			)[0];
@@ -185,7 +185,7 @@ t.test("debug routes reset only the default shop and validate the test email req
 			{ agendamentos: 0, itens_servico: 0, itens_produto: 0, despesas: 0, clientes_ativos: 0, cortes: 0, espera: 0, receber: 0, produtos_ativos: 0, servicos_ativos: 0 },
 			"reset apagou os dados do tenant padrão e desativou clientes, produtos e serviços",
 		);
-		t.same(await state(other.shop.id), untouched, "a barbearia vizinha não foi tocada");
+		t.same(await state(other.shop.id), untouched, "o negocio vizinho não foi tocado");
 
 		const missingRecipient = await app.inject({ method: "POST", url: "/test-email", headers: { "x-admin-debug-key": DEBUG_KEY }, payload: {} });
 		t.equal(missingRecipient.statusCode, 400);

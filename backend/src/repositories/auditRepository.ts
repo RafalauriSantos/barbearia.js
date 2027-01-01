@@ -26,7 +26,7 @@ export function sanitizeValue(value: unknown): unknown {
 }
 
 export interface AuditLogCreatePayload {
-	tenantId?: string | null;
+	negocioId?: string | null;
 	userId?: string | null;
 	userRole?: string | null;
 	action: string;
@@ -43,7 +43,7 @@ export interface AuditLogCreatePayload {
 }
 
 export async function create({
-	tenantId,
+	negocioId,
 	userId,
 	userRole,
 	action,
@@ -59,7 +59,7 @@ export async function create({
 	metadata = {},
 }: AuditLogCreatePayload) {
 	const row = {
-		tenant_id: tenantId || null,
+		negocio_id: negocioId || null,
 		user_id: userId || null,
 		user_role: userRole || null,
 		action,
@@ -93,11 +93,11 @@ export async function create({
 	}
 }
 
-export async function findAllByTenant(tenantId: string, { limit = 100 } = {}) {
+export async function findAllByTenant(negocioId: string, { limit = 100 } = {}) {
 	const { data, error } = await supabase
 		.from("audit_logs")
 		.select("*")
-		.eq("tenant_id", tenantId)
+		.eq("negocio_id", negocioId)
 		.order("created_at", { ascending: false })
 		.limit(limit);
 	if (error) throw error;

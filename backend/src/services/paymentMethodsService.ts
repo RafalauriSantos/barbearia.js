@@ -8,12 +8,12 @@ function isMissingFeeColumn(error: any): boolean {
 	return text.includes("taxa_percentual") || text.includes("ordem");
 }
 
-function assertBarbeariaContext(user: any) {
-	if (!user?.barbearia_id) {
+function assertNegocioContext(user: any) {
+	if (!user?.negocio_id) {
 		throw new AppError(
 			403,
-			"BARBEARIA_CONTEXT_REQUIRED",
-			"Usuario sem barbearia vinculada.",
+			"NEGOCIO_CONTEXT_REQUIRED",
+			"Usuario sem negocio vinculado.",
 		);
 	}
 }
@@ -29,14 +29,14 @@ function assertAdmin(user: any) {
 }
 
 export async function listPaymentMethods(user: any) {
-	assertBarbeariaContext(user);
-	return PaymentMethodsRepository.findAll({ barbeariaId: user.barbearia_id });
+	assertNegocioContext(user);
+	return PaymentMethodsRepository.findAll({ negocioId: user.negocio_id });
 }
 
 export async function updatePaymentMethod(id: string, updates: Record<string, any>, user: any) {
-	assertBarbeariaContext(user);
+	assertNegocioContext(user);
 	assertAdmin(user);
-	const context = { barbeariaId: user.barbearia_id };
+	const context = { negocioId: user.negocio_id };
 	const existing = await PaymentMethodsRepository.findById(id, context);
 	if (!existing) {
 		throw new AppError(404, "NOT_FOUND", "Forma de pagamento nao encontrada.");

@@ -1,5 +1,5 @@
 const ReceivablesRepository = require("../repositories/receivablesRepository");
-const BarbersRepository = require("../repositories/barbersRepository");
+const ProfissionaisRepository = require("../repositories/profissionaisRepository");
 const PaymentMethodsRepository = require("../repositories/paymentMethodsRepository");
 const ClientsRepository = require("../repositories/clientsRepository");
 const AppointmentsService = require("./appointmentsService");
@@ -19,34 +19,34 @@ function roundMoney(value: any): number {
 	return Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
 }
 
-function getReadContext(user: any, requestedBarberId?: string) {
-	if (!user?.barbearia_id) {
-		throw new AppError(403, "BARBEARIA_CONTEXT_REQUIRED", "Usuario sem barbearia vinculada.");
+function getReadContext(user: any, requestedProfissionalId?: string) {
+	if (!user?.negocio_id) {
+		throw new AppError(403, "NEGOCIO_CONTEXT_REQUIRED", "Usuario sem negocio vinculado.");
 	}
-	if (user.role !== "admin" && !user.barbeiro_id) {
-		throw new AppError(403, "BARBER_CONTEXT_REQUIRED", "Usuario sem barbeiro vinculado.");
+	if (user.role !== "admin" && !user.profissional_id) {
+		throw new AppError(403, "PROFISSIONAL_CONTEXT_REQUIRED", "Usuario sem profissional vinculado.");
 	}
 	return {
-		barbeariaId: user.barbearia_id,
-		barbeiroId: user.role === "admin" ? requestedBarberId || null : user.barbeiro_id,
+		negocioId: user.negocio_id,
+		profissionalId: user.role === "admin" ? requestedProfissionalId || null : user.profissional_id,
 	};
 }
 
-async function resolveWriteBarber(user: any, requestedBarberId?: string) {
+async function resolveWriteProfissional(user: any, requestedProfissionalId?: string) {
 	const context = getReadContext(user);
-	const barbeiroId =
-		user.role === "admin" ? requestedBarberId || user.barbeiro_id : user.barbeiro_id;
-	if (!barbeiroId) {
-		throw new AppError(400, "BARBER_REQUIRED", "Informe o barbeiro responsavel.");
+	const profissionalId =
+		user.role === "admin" ? requestedProfissionalId || user.profissional_id : user.profissional_id;
+	if (!profissionalId) {
+		throw new AppError(400, "PROFISSIONAL_REQUIRED", "Informe o profissional responsavel.");
 	}
-	const barber = await BarbersRepository.findByIdInBarbearia(
-		barbeiroId,
-		context.barbeariaId,
+	const profissional = await ProfissionaisRepository.findByIdInNegocio(
+		profissionalId,
+		context.negocioId,
 	);
-	if (!barber) {
-		throw new AppError(403, "BARBER_FORBIDDEN", "Barbeiro nao pertence a esta barbearia.");
+	if (!profissional) {
+		throw new AppError(403, "PROFISSIONAL_FORBIDDEN", "Profissional nao pertence a este negocio.");
 	}
-	return { ...context, barbeiroId };
+	return { ...context, profissionalId };
 }
 
 async function ensureReceivable(id: string, user: any) {
@@ -59,7 +59,7 @@ async function ensureReceivable(id: string, user: any) {
 }
 
 export async function list(query: Record<string, any> = {}, user: any) {
-	const context = getReadContext(user, query.barbeiro_id);
+	const context = getReadContext(user, query.profissional_id);
 	return ReceivablesRepository.findAll({
 		...context,
 		status: query.status || "aberto",
@@ -81,13 +81,13 @@ function assertAdminWrite(user: any) {
 
 export async function create(payload: Record<string, any>, user: any) {
 	assertAdminWrite(user);
-	const context = await resolveWriteBarber(user, payload.barbeiro_id);
+	const context = await resolveWriteProfissional(user, payload.profissional_id);
 	if (payload.cliente_id) {
 		const client = await ClientsRepository.findFixedClientById(payload.cliente_id, {
-			barbeariaId: context.barbeariaId,
-			barbeiroId: user.role === "admin" ? null : context.barbeiroId,
+			negocioId: context.negocioId,
+			profissionalId: user.role === "admin" ? null : context.profissionalId,
 		});
-		if (!client || (client.barbeiro_id && client.barbeiro_id !== context.barbeiroId)) {
+		if (!client || (client.profissional_id && client.profissional_id !== context.profissionalId)) {
 			throw new AppError(404, "CLIENT_NOT_FOUND", "Cliente fixo nao encontrado.");
 		}
 	}
@@ -111,9 +111,9 @@ export async function update(id: string, payload: Record<string, any>, user: any
 		);
 	}
 	let updates = payload;
-	if (payload.barbeiro_id) {
-		const writeContext = await resolveWriteBarber(user, payload.barbeiro_id);
-		updates = { ...payload, barbeiro_id: writeContext.barbeiroId };
+	if (payload.profissional_id) {
+		const writeContext = await resolveWriteProfissional(user, payload.profissional_id);
+		updates = { ...payload, profissional_id: writeContext.profissionalId };
 	}
 	return ReceivablesRepository.update(id, updates, context);
 }
@@ -127,7 +127,7 @@ export async function receive(id: string, payload: Record<string, any>, user: an
 	}
 
 	const method = await PaymentMethodsRepository.findById(payload.payment_method_id, {
-		barbeariaId: context.barbeariaId,
+		negocioId: context.negocioId,
 	});
 	if (!method || !method.active || method.code === "fiado") {
 		throw new AppError(400, "PAYMENT_METHOD_INVALID", "Forma de pagamento invalida.");

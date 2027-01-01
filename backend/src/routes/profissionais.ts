@@ -1,4 +1,4 @@
-const controller = require("../controllers/barbersController");
+const controller = require("../controllers/profissionaisController");
 const auth = require("../middleware/auth");
 const requireRole = require("../middleware/role");
 

@@ -8,8 +8,7 @@ const financialSummaryQuerySchema = z
 	.object({
 		start_date: dateString.optional(),
 		end_date: dateString.optional(),
-		barbeiro_id: z.string().min(1).optional(),
-		barber_id: z.string().min(1).optional(),
+		profissional_id: z.string().min(1).optional(),
 	})
 	.superRefine((query, ctx) => {
 		if (query.start_date && query.end_date && query.start_date > query.end_date) {

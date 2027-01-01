@@ -16,7 +16,7 @@ export interface ApiPaymentMethodRow {
 	fee_percent: number;
 	active: boolean;
 	order: number;
-	barbearia_id: string;
+	negocio_id: string;
 }
 
 function toApi(row: any): ApiPaymentMethodRow {
@@ -27,7 +27,7 @@ function toApi(row: any): ApiPaymentMethodRow {
 		fee_percent: Number(row.taxa_percentual || 0),
 		active: row.ativo,
 		order: Number(row.ordem || DEFAULT_ORDER[row.codigo] || 100),
-		barbearia_id: row.barbearia_id,
+		negocio_id: row.negocio_id,
 	};
 }
 
@@ -42,11 +42,11 @@ function toDatabase(payload: Record<string, any>): Record<string, any> {
 	};
 }
 
-export async function findAll({ barbeariaId, includeInactive = false }: { barbeariaId: string; includeInactive?: boolean }): Promise<ApiPaymentMethodRow[]> {
+export async function findAll({ negocioId, includeInactive = false }: { negocioId: string; includeInactive?: boolean }): Promise<ApiPaymentMethodRow[]> {
 	let query = supabase
 		.from("formas_pagamento")
-		.select("id,codigo,nome,ativo,taxa_percentual,ordem,barbearia_id")
-		.eq("barbearia_id", barbeariaId);
+		.select("id,codigo,nome,ativo,taxa_percentual,ordem,negocio_id")
+		.eq("negocio_id", negocioId);
 	if (!includeInactive) {
 		query = query.eq("ativo", true);
 	}
@@ -57,8 +57,8 @@ export async function findAll({ barbeariaId, includeInactive = false }: { barbea
 
 	let legacyQuery = supabase
 		.from("formas_pagamento")
-		.select("id,codigo,nome,ativo,barbearia_id")
-		.eq("barbearia_id", barbeariaId);
+		.select("id,codigo,nome,ativo,negocio_id")
+		.eq("negocio_id", negocioId);
 	if (!includeInactive) {
 		legacyQuery = legacyQuery.eq("ativo", true);
 	}
@@ -69,21 +69,21 @@ export async function findAll({ barbeariaId, includeInactive = false }: { barbea
 		.sort((first: ApiPaymentMethodRow, second: ApiPaymentMethodRow) => first.order - second.order);
 }
 
-export async function findById(id: string, { barbeariaId }: { barbeariaId?: string } = {}): Promise<ApiPaymentMethodRow | null> {
+export async function findById(id: string, { negocioId }: { negocioId?: string } = {}): Promise<ApiPaymentMethodRow | null> {
 	const { data, error } = await supabase
 		.from("formas_pagamento")
-		.select("id,codigo,nome,ativo,taxa_percentual,ordem,barbearia_id")
+		.select("id,codigo,nome,ativo,taxa_percentual,ordem,negocio_id")
 		.eq("id", id)
-		.eq("barbearia_id", barbeariaId)
+		.eq("negocio_id", negocioId)
 		.single();
 	if (!error) return data ? toApi(data) : null;
 	if (error.code === "PGRST116") return null;
 
 	const legacyResult = await supabase
 		.from("formas_pagamento")
-		.select("id,codigo,nome,ativo,barbearia_id")
+		.select("id,codigo,nome,ativo,negocio_id")
 		.eq("id", id)
-		.eq("barbearia_id", barbeariaId)
+		.eq("negocio_id", negocioId)
 		.single();
 	if (legacyResult.error && legacyResult.error.code !== "PGRST116") {
 		throw legacyResult.error;
@@ -91,12 +91,12 @@ export async function findById(id: string, { barbeariaId }: { barbeariaId?: stri
 	return legacyResult.data ? toApi(legacyResult.data) : null;
 }
 
-export async function update(id: string, updates: Record<string, any>, { barbeariaId }: { barbeariaId?: string } = {}): Promise<ApiPaymentMethodRow> {
+export async function update(id: string, updates: Record<string, any>, { negocioId }: { negocioId?: string } = {}): Promise<ApiPaymentMethodRow> {
 	const { data, error } = await supabase
 		.from("formas_pagamento")
 		.update(toDatabase(updates))
 		.eq("id", id)
-		.eq("barbearia_id", barbeariaId)
+		.eq("negocio_id", negocioId)
 		.select()
 		.single();
 	if (error) throw error;

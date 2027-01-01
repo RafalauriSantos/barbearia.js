@@ -35,7 +35,7 @@ t.test("Immutable Audit Trail & Hardened Privacy Suite", async (t) => {
 	t.test("objetos aninhados e arrays continuam sendo sanitizados recursivamente", async (t) => {
 		const complexPayload = {
 			user: {
-				name: "Barbeiro Silva",
+				name: "Profissional Silva",
 				securityInfo: {
 					newPassword: "secret-pass-word",
 					items: [
@@ -52,7 +52,7 @@ t.test("Immutable Audit Trail & Hardened Privacy Suite", async (t) => {
 
 		const sanitized = AuditRepository.sanitizeValue(complexPayload);
 
-		t.equal(sanitized.user.name, "Barbeiro Silva");
+		t.equal(sanitized.user.name, "Profissional Silva");
 		t.equal(sanitized.user.securityInfo.newPassword, "[REDACTED]", "nested newPassword redacted");
 		t.equal(sanitized.user.securityInfo.items[0].jwtToken, "[REDACTED]", "jwtToken in array redacted");
 		t.equal(sanitized.user.securityInfo.items[1].refreshToken, "[REDACTED]", "refreshToken in array redacted");
@@ -71,7 +71,7 @@ t.test("Immutable Audit Trail & Hardened Privacy Suite", async (t) => {
 
 		const record = await AuditService.record({
 			action: "SERVICE_CREATED",
-			tenantId: "shop-tenant-99",
+			negocioId: "shop-tenant-99",
 			userId: "admin-user-01",
 			userRole: "admin",
 			resourceType: "service",
@@ -82,7 +82,7 @@ t.test("Immutable Audit Trail & Hardened Privacy Suite", async (t) => {
 
 		t.ok(record.id, "INSERT must generate log record ID");
 		t.equal(record.action, "SERVICE_CREATED");
-		t.equal(record.tenant_id, "shop-tenant-99");
+		t.equal(record.negocio_id, "shop-tenant-99");
 		t.equal(record.user_id, "admin-user-01");
 		t.equal(record.success, true);
 	});

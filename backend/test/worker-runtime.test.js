@@ -36,7 +36,7 @@ tap.test("Suite 1 – Worker middleware never crashes with HTTP 500", async (t) 
 	t.test("Unauthenticated protected routes return 401, never 500", async (t) => {
 		const protectedPaths = [
 			"/profile",
-			"/barbers",
+			"/profissionais",
 			"/agendamentos",
 			"/products",
 			"/payment-methods",
@@ -112,7 +112,7 @@ tap.test("Suite 2 – Supabase client recreates when credentials change", async 
 // ─────────────────────────────────────────────────────────────────────────────
 // SUITE 3: Authenticated request with valid token + real Supabase credentials
 //
-// Simulates a logged-in user hitting /barbers.
+// Simulates a logged-in user hitting /profissionais.
 // The request MUST NOT return 500 — if Supabase credentials are wrong,
 // this test catches it immediately.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -136,7 +136,7 @@ tap.test("Suite 3 – Authenticated routes must never return 500 from credential
 	};
 
 	const routesToTest = [
-		{ method: "GET", path: "/barbers" },
+		{ method: "GET", path: "/profissionais" },
 		{ method: "GET", path: "/products" },
 		{ method: "GET", path: "/payment-methods" },
 		{ method: "GET", path: "/profile" },

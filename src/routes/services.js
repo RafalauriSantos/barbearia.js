@@ -9,29 +9,29 @@ import { clearStaticCache } from '../utils/cache.util.js';
 
 const router = new Hono();
 
-async function getBarbeariaId(supabase, userId, env) {
-  // 1. Check if owner of a barbearia
+async function getNegocioId(supabase, userId, env) {
+  // 1. Check if owner of a negocio
   const { data: owned } = await supabase
-    .from('barbearias')
+    .from('negocios')
     .select('id')
     .eq('usuario_dono_id', userId)
     .maybeSingle();
 
   if (owned) return owned.id;
 
-  // 2. Check if linked barber
+  // 2. Check if linked profissional
   const { data: linked } = await supabase
-    .from('barbeiros')
-    .select('barbearia_id')
+    .from('profissionais')
+    .select('negocio_id')
     .eq('usuario_id', userId)
     .eq('ativo', true)
     .maybeSingle();
 
-  if (linked) return linked.barbearia_id;
+  if (linked) return linked.negocio_id;
 
   // 3. Dev fallback
-  if (env.NODE_ENV !== 'production' && env.DEFAULT_BARBEARIA_ID) {
-    return env.DEFAULT_BARBEARIA_ID;
+  if (env.NODE_ENV !== 'production' && env.DEFAULT_NEGOCIO_ID) {
+    return env.DEFAULT_NEGOCIO_ID;
   }
 
   return null;
@@ -47,19 +47,19 @@ router.get('/', authMiddleware, cacheMiddleware, async (c) => {
   }
 
   try {
-    const barbeariaId = await getBarbeariaId(supabase, userId, c.env);
+    const negocioId = await getNegocioId(supabase, userId, c.env);
 
-    if (!barbeariaId) {
+    if (!negocioId) {
       return c.json({
-        error: 'Usuario sem barbearia vinculada.',
-        code: 'BARBEARIA_CONTEXT_REQUIRED'
+        error: 'Usuario sem negocio vinculado.',
+        code: 'NEGOCIO_CONTEXT_REQUIRED'
       }, 403);
     }
 
     const { data: services, error } = await supabase
       .from('servicos')
       .select('*')
-      .eq('barbearia_id', barbeariaId)
+      .eq('negocio_id', negocioId)
       .eq('ativo', true)
       .order('nome', { ascending: true });
 
@@ -72,7 +72,7 @@ router.get('/', authMiddleware, cacheMiddleware, async (c) => {
       name: row.nome,
       price: Number(row.preco || 0),
       active: row.ativo,
-      barbearia_id: row.barbearia_id,
+      negocio_id: row.negocio_id,
     }));
 
     return c.json(mapped);

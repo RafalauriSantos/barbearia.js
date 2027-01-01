@@ -6,15 +6,15 @@ function getDisplayName(row: any): string {
 	return row.nome || row.email?.split("@")[0] || "Dono";
 }
 
-async function findBarberByUserId(userId: string, barbeariaId?: string) {
+async function findProfissionalByUserId(userId: string, negocioId?: string) {
 	let query = supabase
-		.from("barbeiros")
-		.select("id, barbearia_id")
+		.from("profissionais")
+		.select("id, negocio_id")
 		.eq("usuario_id", userId)
 		.eq("ativo", true);
 
-	if (barbeariaId) {
-		query = query.eq("barbearia_id", barbeariaId);
+	if (negocioId) {
+		query = query.eq("negocio_id", negocioId);
 	}
 
 	const { data, error } = await query.maybeSingle();
@@ -22,11 +22,11 @@ async function findBarberByUserId(userId: string, barbeariaId?: string) {
 	return data || null;
 }
 
-async function createOwnerBarber(user: any, barbeariaId: string) {
+async function createOwnerProfissional(user: any, negocioId: string) {
 	const { data, error } = await supabase
-		.from("barbeiros")
+		.from("profissionais")
 		.insert({
-			barbearia_id: barbeariaId,
+			negocio_id: negocioId,
 			usuario_id: user.id,
 			email: user.email,
 			nome: getDisplayName(user),
@@ -34,17 +34,17 @@ async function createOwnerBarber(user: any, barbeariaId: string) {
 			comissao_percent: 0,
 			ativo: true,
 		})
-		.select("id, barbearia_id")
+		.select("id, negocio_id")
 		.single();
 	if (error) throw error;
 	return data;
 }
 
-async function linkExistingOwnerBarber(user: any, barbeariaId: string) {
+async function linkExistingOwnerProfissional(user: any, negocioId: string) {
 	const { data, error } = await supabase
-		.from("barbeiros")
+		.from("profissionais")
 		.select("id,nome,email,usuario_id")
-		.eq("barbearia_id", barbeariaId)
+		.eq("negocio_id", negocioId)
 		.eq("ativo", true);
 	if (error) throw error;
 
@@ -64,97 +64,97 @@ async function linkExistingOwnerBarber(user: any, barbeariaId: string) {
 	if (!candidate) return null;
 
 	const { data: linked, error: linkError } = await supabase
-		.from("barbeiros")
+		.from("profissionais")
 		.update({
 			usuario_id: user.id,
 			email: candidate.email || user.email,
 			cargo: candidate.cargo || "dono",
 		})
 		.eq("id", candidate.id)
-		.eq("barbearia_id", barbeariaId)
+		.eq("negocio_id", negocioId)
 		.is("usuario_id", null)
-		.select("id, barbearia_id")
+		.select("id, negocio_id")
 		.maybeSingle();
 	if (linkError && linkError.code !== "PGRST116") throw linkError;
 	return linked || null;
 }
 
-async function ensureOwnerBarber(user: any, barbeariaId: string) {
-	const linkedBarber = await findBarberByUserId(user.id, barbeariaId);
-	if (linkedBarber) return linkedBarber;
+async function ensureOwnerProfissional(user: any, negocioId: string) {
+	const linkedProfissional = await findProfissionalByUserId(user.id, negocioId);
+	if (linkedProfissional) return linkedProfissional;
 
-	const legacyBarber = await linkExistingOwnerBarber(user, barbeariaId);
-	if (legacyBarber) return legacyBarber;
+	const legacyProfissional = await linkExistingOwnerProfissional(user, negocioId);
+	if (legacyProfissional) return legacyProfissional;
 
-	return createOwnerBarber(user, barbeariaId);
+	return createOwnerProfissional(user, negocioId);
 }
 
 async function ensureOwnerWorkspace(user: any) {
-	const { data: existingBarbearia, error: findError } = await supabase
-		.from("barbearias")
+	const { data: existingNegocio, error: findError } = await supabase
+		.from("negocios")
 		.select("id")
 		.eq("usuario_dono_id", user.id)
 		.maybeSingle();
 	if (findError && findError.code !== "PGRST116") throw findError;
 
-	let barbearia = existingBarbearia;
-	if (!barbearia) {
+	let negocio = existingNegocio;
+	if (!negocio) {
 		const { data, error } = await supabase
-			.from("barbearias")
+			.from("negocios")
 			.insert({
 				usuario_dono_id: user.id,
-				nome: "Minha Barbearia",
+				nome: "Meu Negocio",
 			})
 			.select("id")
 			.single();
 		if (error) throw error;
-		barbearia = data;
+		negocio = data;
 	}
 
-	const barber = await ensureOwnerBarber(user, barbearia.id);
-	return { barbearia, barber };
+	const profissional = await ensureOwnerProfissional(user, negocio.id);
+	return { negocio, profissional };
 }
 
 function resolveDevUserContext() {
-	if (env.NODE_ENV === "production" || !env.DEFAULT_BARBEARIA_ID) {
+	if (env.NODE_ENV === "production" || !env.DEFAULT_NEGOCIO_ID) {
 		return {
 			role: "admin",
-			barbearia_id: null,
-			barbeiro_id: null,
+			negocio_id: null,
+			profissional_id: null,
 		};
 	}
 
 	return {
-		role: env.DEFAULT_BARBEIRO_ID ? "barbeiro" : "admin",
-		barbearia_id: env.DEFAULT_BARBEARIA_ID,
-		barbeiro_id: env.DEFAULT_BARBEIRO_ID || null,
+		role: env.DEFAULT_PROFISSIONAL_ID ? "profissional" : "admin",
+		negocio_id: env.DEFAULT_NEGOCIO_ID,
+		profissional_id: env.DEFAULT_PROFISSIONAL_ID || null,
 	};
 }
 
 async function resolveUserContext(user: any) {
-	const { data: ownedBarbearia, error } = await supabase
-		.from("barbearias")
+	const { data: ownedNegocio, error } = await supabase
+		.from("negocios")
 		.select("id")
 		.eq("usuario_dono_id", user.id)
 		.maybeSingle();
 
 	if (error && error.code !== "PGRST116") throw error;
 
-	if (ownedBarbearia) {
-		const ownedBarber = await ensureOwnerBarber(user, ownedBarbearia.id);
+	if (ownedNegocio) {
+		const ownedProfissional = await ensureOwnerProfissional(user, ownedNegocio.id);
 		return {
 			role: "admin",
-			barbearia_id: ownedBarbearia.id,
-			barbeiro_id: ownedBarber?.id || null,
+			negocio_id: ownedNegocio.id,
+			profissional_id: ownedProfissional?.id || null,
 		};
 	}
 
-	const linkedBarber = await findBarberByUserId(user.id);
-	if (linkedBarber) {
+	const linkedProfissional = await findProfissionalByUserId(user.id);
+	if (linkedProfissional) {
 		return {
-			role: "barbeiro",
-			barbearia_id: linkedBarber.barbearia_id,
-			barbeiro_id: linkedBarber.id,
+			role: "profissional",
+			negocio_id: linkedProfissional.negocio_id,
+			profissional_id: linkedProfissional.id,
 		};
 	}
 
@@ -170,8 +170,8 @@ async function toAuthUser(row: any) {
 		password_hash: row.senha_hash,
 		email_verificado_em: row.email_verificado_em || null,
 		role: row.role || context.role,
-		barbearia_id: row.barbearia_id || context.barbearia_id,
-		barbeiro_id: row.barbeiro_id || context.barbeiro_id,
+		negocio_id: row.negocio_id || context.negocio_id,
+		profissional_id: row.profissional_id || context.profissional_id,
 	};
 }
 

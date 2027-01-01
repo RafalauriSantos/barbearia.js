@@ -7,14 +7,14 @@ async function routes (fastify: any) {
 	fastify.put("/fixed/:id", { preHandler: auth }, controller.updateFixed);
 	fastify.delete("/fixed/:id", { preHandler: auth }, controller.removeFixed);
 
-	fastify.post("/fixed/:id/cuts", { preHandler: auth }, controller.createCut);
+	fastify.post("/fixed/:id/usos", { preHandler: auth }, controller.createCut);
 	fastify.put(
-		"/fixed/:id/cuts/:cutId",
+		"/fixed/:id/usos/:usoId",
 		{ preHandler: auth },
 		controller.updateCut,
 	);
 	fastify.delete(
-		"/fixed/:id/cuts/:cutId",
+		"/fixed/:id/usos/:usoId",
 		{ preHandler: auth },
 		controller.removeCut,
 	);

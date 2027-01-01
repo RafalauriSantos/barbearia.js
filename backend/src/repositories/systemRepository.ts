@@ -1,8 +1,8 @@
 import supabase from "../lib/supabase";
-const { getDefaultBarbeariaId } = require("../lib/tenant");
+const { getDefaultNegocioId } = require("../lib/tenant");
 
 const TABLES = [
-	"cliente_cortes",
+	"cliente_usos",
 	"lista_espera",
 	"contas_receber",
 	"contas_pagar_fornecedores",
@@ -14,12 +14,12 @@ const TABLES = [
 ];
 
 export async function reset(): Promise<boolean> {
-	const barbeariaId = getDefaultBarbeariaId();
+	const negocioId = getDefaultNegocioId();
 
 	const { data: appointments, error: appointmentsError } = await supabase
 		.from("agendamentos")
 		.select("id")
-		.eq("barbearia_id", barbeariaId);
+		.eq("negocio_id", negocioId);
 	if (appointmentsError) throw appointmentsError;
 
 	const appointmentIds = (appointments || []).map((appointment: { id: string }) => appointment.id);
@@ -38,7 +38,7 @@ export async function reset(): Promise<boolean> {
 		const { error } = await supabase
 			.from(table)
 			.delete()
-			.eq("barbearia_id", barbeariaId);
+			.eq("negocio_id", negocioId);
 		if (error) throw error;
 	}
 
@@ -46,7 +46,7 @@ export async function reset(): Promise<boolean> {
 		const { error } = await supabase
 			.from(table)
 			.update({ ativo: false })
-			.eq("barbearia_id", barbeariaId);
+			.eq("negocio_id", negocioId);
 		if (error) throw error;
 	}
 

@@ -2,11 +2,11 @@ const ProfileRepository = require("../repositories/profileRepository");
 const { AppError } = require("../lib/errors");
 
 function assertProfileContext(user: any) {
-	if (!user?.barbearia_id) {
+	if (!user?.negocio_id) {
 		throw new AppError(
 			403,
-			"BARBEARIA_CONTEXT_REQUIRED",
-			"Usuario sem barbearia vinculada.",
+			"NEGOCIO_CONTEXT_REQUIRED",
+			"Usuario sem negocio vinculado.",
 		);
 	}
 }

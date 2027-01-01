@@ -10,14 +10,14 @@ const repository = require("../src/repositories/appointmentsRepository");
 
 t.setTimeout(120000);
 
-// Barbearia real com um serviço (R$ 40) e um produto (R$ 20, estoque 5) no catálogo.
+// Negocio real com um serviço (R$ 40) e um produto (R$ 20, estoque 5) no catálogo.
 async function setup(ctx) {
 	const owner = await fx.createUser(ctx);
 	const shop = await fx.createShop(ctx, { ownerId: owner.id });
-	const barber = await fx.createBarber(ctx, { shopId: shop.id, userId: owner.id, cargo: "dono" });
-	const [service] = await sql("INSERT INTO servicos (barbearia_id, nome, preco) VALUES ($1, 'Corte', 40) RETURNING id", [shop.id]);
-	const [product] = await sql("INSERT INTO produtos (barbearia_id, nome, preco, quantidade_estoque) VALUES ($1, 'Gel', 20, 5) RETURNING id", [shop.id]);
-	return { owner, shop, barber, service, product, scope: { barbeariaId: shop.id, barbeiroId: barber.id, userId: owner.id } };
+	const profissional = await fx.createProfissional(ctx, { shopId: shop.id, userId: owner.id, cargo: "dono" });
+	const [service] = await sql("INSERT INTO servicos (negocio_id, nome, preco) VALUES ($1, 'Corte', 40) RETURNING id", [shop.id]);
+	const [product] = await sql("INSERT INTO produtos (negocio_id, nome, preco, quantidade_estoque) VALUES ($1, 'Gel', 20, 5) RETURNING id", [shop.id]);
+	return { owner, shop, profissional, service, product, scope: { negocioId: shop.id, profissionalId: profissional.id, userId: owner.id } };
 }
 
 const stock = async (productId) => (await sql("SELECT quantidade_estoque AS n FROM produtos WHERE id = $1", [productId]))[0].n;
@@ -37,8 +37,8 @@ t.test("appointment create saves appointment, services and products atomically",
 			s.scope,
 		);
 
-		t.equal(created.barbearia_id, s.shop.id);
-		t.equal(created.barbeiro_id, s.barber.id);
+		t.equal(created.negocio_id, s.shop.id);
+		t.equal(created.profissional_id, s.profissional.id);
 		t.equal(created.services[0].id, s.service.id);
 		t.equal(created.products[0].id, s.product.id);
 		t.equal(await countOf("agendamento_servicos", created.id), 1);
@@ -66,7 +66,7 @@ t.test("appointment create with an invalid catalog item leaves nothing behind", 
 			),
 			{ code: "CATALOG_ITEM_INVALID" },
 		);
-		t.same(await sql("SELECT id FROM agendamentos WHERE barbearia_id = $1", [s.shop.id]), [], "nenhum agendamento parcial");
+		t.same(await sql("SELECT id FROM agendamentos WHERE negocio_id = $1", [s.shop.id]), [], "nenhum agendamento parcial");
 		t.equal(await stock(other.product.id), 5);
 	}),
 );
@@ -86,7 +86,7 @@ t.test("appointment update uses the same atomic save", (t) =>
 		);
 		t.equal(await stock(s.product.id), 4);
 
-		const updated = await repository.update(created.id, { status: "paid", products: [] }, { barbeariaId: s.shop.id, userId: s.owner.id });
+		const updated = await repository.update(created.id, { status: "paid", products: [] }, { negocioId: s.shop.id, userId: s.owner.id });
 
 		t.equal(updated.id, created.id);
 		t.equal(updated.status, "paid");
@@ -111,7 +111,7 @@ t.test("appointment delete uses one atomic delete", (t) =>
 			s.scope,
 		);
 
-		t.equal(await repository.remove(created.id, { barbeariaId: s.shop.id }), true);
+		t.equal(await repository.remove(created.id, { negocioId: s.shop.id }), true);
 
 		t.same(await sql("SELECT id FROM agendamentos WHERE id = $1", [created.id]), []);
 		t.equal(await countOf("agendamento_servicos", created.id), 0);

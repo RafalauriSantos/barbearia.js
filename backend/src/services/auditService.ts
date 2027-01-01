@@ -31,7 +31,7 @@ function extractContext(reqOrC: any) {
 }
 
 exports.record = async function ({
-	tenantId,
+	negocioId,
 	userId,
 	userRole,
 	action,
@@ -50,7 +50,7 @@ exports.record = async function ({
 	const reqCtx = extractContext(request);
 
 	return AuditRepository.create({
-		tenantId: tenantId || null,
+		negocioId: negocioId || null,
 		userId: userId || null,
 		userRole: userRole || null,
 		action,
@@ -70,7 +70,7 @@ exports.record = async function ({
 exports.logAuth = async function ({
 	action,
 	user,
-	tenantId,
+	negocioId,
 	request,
 	success = true,
 	failureReason = null,
@@ -78,7 +78,7 @@ exports.logAuth = async function ({
 }: any) {
 	return exports.record({
 		action,
-		tenantId: tenantId || user?.barbearia_id || null,
+		negocioId: negocioId || user?.negocio_id || null,
 		userId: user?.id || null,
 		userRole: user?.role || null,
 		resourceType: "user",
@@ -104,7 +104,7 @@ exports.logResourceChange = async function ({
 }: any) {
 	return exports.record({
 		action,
-		tenantId: user?.barbearia_id || null,
+		negocioId: user?.negocio_id || null,
 		userId: user?.id || null,
 		userRole: user?.role || null,
 		resourceType,
@@ -118,6 +118,6 @@ exports.logResourceChange = async function ({
 	});
 };
 
-exports.findAllByTenant = async function (tenantId: any, options: any) {
-	return AuditRepository.findAllByTenant(tenantId, options);
+exports.findAllByTenant = async function (negocioId: any, options: any) {
+	return AuditRepository.findAllByTenant(negocioId, options);
 };

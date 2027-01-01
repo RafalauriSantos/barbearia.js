@@ -61,7 +61,7 @@ export async function updateCut(request: any, reply: any) {
 	const payload = validateUpdateClientCut(request.body);
 	const client = await ClientsService.updateClientCut(
 		request.params.id,
-		request.params.cutId,
+		request.params.usoId,
 		payload,
 		user,
 	);
@@ -72,7 +72,7 @@ export async function removeCut(request: any, reply: any) {
 	const user = await getCurrentUser(request);
 	const client = await ClientsService.deleteClientCut(
 		request.params.id,
-		request.params.cutId,
+		request.params.usoId,
 		user,
 	);
 	return reply.send(client);

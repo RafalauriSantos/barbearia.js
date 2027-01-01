@@ -9,9 +9,9 @@ function toApi(row: any) {
 	if (!row) return null;
 	return {
 		id: row.id,
-		barbearia_id: row.barbearia_id,
-		barbeiro_id: row.barbeiro_id || null,
-		barber_name: row.barbeiros?.nome || "",
+		negocio_id: row.negocio_id,
+		profissional_id: row.profissional_id || null,
+		profissional_name: row.profissionais?.nome || "",
 		agendamento_id: row.agendamento_id || null,
 		produto_id: row.produto_id || null,
 		supplier_name: row.fornecedor,
@@ -26,19 +26,19 @@ function toApi(row: any) {
 	};
 }
 
-const selectFields = "*, barbeiros(id,nome)";
+const selectFields = "*, profissionais(id,nome)";
 
 function originKey(appointmentId: string, productId: string) {
 	return `agendamento:${appointmentId}:produto:${productId}`;
 }
 
 export async function findAll({
-	barbeariaId,
+	negocioId,
 	status = "aberto",
 	startDate,
 	endDate,
 }: {
-	barbeariaId: string;
+	negocioId: string;
 	status?: string;
 	startDate?: string;
 	endDate?: string;
@@ -46,7 +46,7 @@ export async function findAll({
 	let query = supabase
 		.from("contas_pagar_fornecedores")
 		.select(selectFields)
-		.eq("barbearia_id", barbeariaId);
+		.eq("negocio_id", negocioId);
 	if (status && status !== "todos") query = query.eq("status", status);
 	const dateColumn = status === "pago" ? "data_pagamento" : "data_origem";
 	if (startDate) query = query.gte(dateColumn, startDate);
@@ -56,12 +56,12 @@ export async function findAll({
 	return (data || []).map(toApi);
 }
 
-export async function findById(id: string, { barbeariaId }: { barbeariaId: string }) {
+export async function findById(id: string, { negocioId }: { negocioId: string }) {
 	const { data, error } = await supabase
 		.from("contas_pagar_fornecedores")
 		.select(selectFields)
 		.eq("id", id)
-		.eq("barbearia_id", barbeariaId)
+		.eq("negocio_id", negocioId)
 		.maybeSingle();
 	if (error) throw error;
 	return toApi(data);
@@ -85,8 +85,8 @@ export async function syncFromAppointment(appointment: any): Promise<void> {
 			if (findError) throw findError;
 			if (existing?.status === "pago") continue;
 			const row = {
-				barbearia_id: appointment.barbearia_id,
-				barbeiro_id: appointment.barbeiro_id || null,
+				negocio_id: appointment.negocio_id,
+				profissional_id: appointment.profissional_id || null,
 				agendamento_id: appointment.id,
 				produto_id: productId,
 				origem_chave: key,
@@ -123,22 +123,22 @@ export async function syncFromAppointment(appointment: any): Promise<void> {
 	}
 }
 
-export async function pay(id: string, paymentDate: string, { barbeariaId }: { barbeariaId: string }) {
+export async function pay(id: string, paymentDate: string, { negocioId }: { negocioId: string }) {
 	const { error } = await supabase.rpc("baixar_conta_fornecedor", {
 		p_conta_id: id,
-		p_barbearia_id: barbeariaId,
+		p_negocio_id: negocioId,
 		p_data_pagamento: paymentDate,
 	});
 	if (error) throw error;
-	return findById(id, { barbeariaId });
+	return findById(id, { negocioId });
 }
 
-export async function createPurchase(payload: Record<string, any>, { barbeariaId, barbeiroId }: { barbeariaId: string; barbeiroId?: string }) {
+export async function createPurchase(payload: Record<string, any>, { negocioId, profissionalId }: { negocioId: string; profissionalId?: string }) {
 	const { data: product, error: fetchError } = await supabase
 		.from("produtos")
 		.select("quantidade_estoque, nome")
 		.eq("id", payload.produto_id)
-		.eq("barbearia_id", barbeariaId)
+		.eq("negocio_id", negocioId)
 		.single();
 		
 	if (fetchError) throw fetchError;
@@ -149,7 +149,7 @@ export async function createPurchase(payload: Record<string, any>, { barbeariaId
 		.from("produtos")
 		.update({ quantidade_estoque: newStock })
 		.eq("id", payload.produto_id)
-		.eq("barbearia_id", barbeariaId);
+		.eq("negocio_id", negocioId);
 		
 	if (updateError) throw updateError;
 
@@ -157,8 +157,8 @@ export async function createPurchase(payload: Record<string, any>, { barbeariaId
 	const timestamp = new Date().getTime();
 	
 	const row = {
-		barbearia_id: barbeariaId,
-		barbeiro_id: barbeiroId,
+		negocio_id: negocioId,
+		profissional_id: profissionalId,
 		produto_id: payload.produto_id,
 		origem_chave: `compra_manual:${timestamp}`,
 		fornecedor: payload.fornecedor,

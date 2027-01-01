@@ -12,7 +12,7 @@ const receivableSchema = z.object({
 	debt_date: dateSchema,
 	debt_time: timeSchema.optional().nullable(),
 	due_date: dateSchema.optional().nullable(),
-	barbeiro_id: z.string().uuid().optional(),
+	profissional_id: z.string().uuid().optional(),
 	cliente_id: z.string().uuid().optional().nullable(),
 });
 
@@ -21,7 +21,7 @@ const querySchema = z.object({
 	start_date: dateSchema.optional(),
 	end_date: dateSchema.optional(),
 	search: z.string().trim().max(120).optional(),
-	barbeiro_id: z.string().uuid().optional(),
+	profissional_id: z.string().uuid().optional(),
 });
 
 const receiveSchema = z.object({

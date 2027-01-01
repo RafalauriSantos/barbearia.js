@@ -31,6 +31,6 @@ t.test("invalid appointment over HTTP returns 400 and creates nothing", (t) =>
 		const res = await app.inject({ method: "POST", url: "/agendamentos", headers: a.headers, payload: invalidBody });
 		t.equal(res.statusCode, 400);
 		t.equal(JSON.parse(res.payload).code, "VALIDATION_ERROR");
-		t.equal((await sql("SELECT count(*)::int AS n FROM agendamentos WHERE barbearia_id = $1", [a.shop.id]))[0].n, 0);
+		t.equal((await sql("SELECT count(*)::int AS n FROM agendamentos WHERE negocio_id = $1", [a.shop.id]))[0].n, 0);
 	}),
 );

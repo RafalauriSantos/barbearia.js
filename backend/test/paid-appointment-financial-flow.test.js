@@ -4,7 +4,7 @@ const { loadTestEnv, assertLocalOnly } = require("./support/local-guard");
 loadTestEnv();
 assertLocalOnly();
 
-const { sql, ownerWithShop, barberWithLogin, paymentMethodId, withFixtures } = require("./support/real-helpers");
+const { sql, ownerWithShop, profissionalWithLogin, paymentMethodId, withFixtures } = require("./support/real-helpers");
 
 t.setTimeout(120000);
 
@@ -15,11 +15,11 @@ const SUMMARY = "/financial/summary?start_date=2026-06-15&end_date=2026-06-15";
 const TODAY = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 const SUMMARY_TODAY = `/financial/summary?start_date=${TODAY}&end_date=${TODAY}`;
 
-// Barbearia real com um barbeiro (usuário próprio, comissão 50%) logado como o Renan da spec.
+// Negocio real com um profissional (usuário próprio, comissão 50%) logado como o Renan da spec.
 async function setup(ctx, app) {
 	const a = await ownerWithShop(ctx, app, "Dono Financeiro");
-	const renan = await barberWithLogin(ctx, app, a.shop, "Renan");
-	await sql("UPDATE barbeiros SET comissao_percent = 50 WHERE id = $1", [renan.barber.id]);
+	const renan = await profissionalWithLogin(ctx, app, a.shop, "Renan");
+	await sql("UPDATE profissionais SET comissao_percent = 50 WHERE id = $1", [renan.profissional.id]);
 	return { ...a, renan };
 }
 
@@ -27,7 +27,7 @@ t.test("paid appointment created from agenda enters same-day financial summary",
 	withFixtures(t, async (ctx, app) => {
 		const s = await setup(ctx, app);
 		const pix = await paymentMethodId(s.shop.id);
-		const [service] = await sql("INSERT INTO servicos (barbearia_id, nome, preco) VALUES ($1, 'Corte', 80) RETURNING id", [s.shop.id]);
+		const [service] = await sql("INSERT INTO servicos (negocio_id, nome, preco) VALUES ($1, 'Corte', 80) RETURNING id", [s.shop.id]);
 
 		const createRes = await app.inject({
 			method: "POST",
@@ -49,11 +49,11 @@ t.test("paid appointment created from agenda enters same-day financial summary",
 
 		t.same(
 			await sql(
-				`SELECT barbeiro_id, status_pagamento, total::float AS total, forma_pagamento_id, data_pagamento::text AS data_pagamento
+				`SELECT profissional_id, status_pagamento, total::float AS total, forma_pagamento_id, data_pagamento::text AS data_pagamento
 				 FROM agendamentos WHERE id = $1`,
 				[created.id],
 			),
-			[{ barbeiro_id: s.renan.barber.id, status_pagamento: "pago", total: 80, forma_pagamento_id: pix, data_pagamento: "2026-06-15" }],
+			[{ profissional_id: s.renan.profissional.id, status_pagamento: "pago", total: 80, forma_pagamento_id: pix, data_pagamento: "2026-06-15" }],
 			"agendamento pago gravado no banco",
 		);
 

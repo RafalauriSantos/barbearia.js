@@ -19,7 +19,7 @@ import profileControllerRaw from '../../backend/src/controllers/profileControlle
 import expensesControllerRaw from '../../backend/src/controllers/expensesController.js';
 import paymentMethodsControllerRaw from '../../backend/src/controllers/paymentMethodsController.js';
 import productsControllerRaw from '../../backend/src/controllers/productsController.js';
-import barbersControllerRaw from '../../backend/src/controllers/barbersController.js';
+import profissionaisControllerRaw from '../../backend/src/controllers/profissionaisController.js';
 import clientsControllerRaw from '../../backend/src/controllers/clientsController.js';
 import financialControllerRaw from '../../backend/src/controllers/financialController.js';
 import receivablesControllerRaw from '../../backend/src/controllers/receivablesController.js';
@@ -30,7 +30,7 @@ const profileController = resolveModule(profileControllerRaw);
 const expensesController = resolveModule(expensesControllerRaw);
 const paymentMethodsController = resolveModule(paymentMethodsControllerRaw);
 const productsController = resolveModule(productsControllerRaw);
-const barbersController = resolveModule(barbersControllerRaw);
+const profissionaisController = resolveModule(profissionaisControllerRaw);
 const clientsController = resolveModule(clientsControllerRaw);
 const financialController = resolveModule(financialControllerRaw);
 const receivablesController = resolveModule(receivablesControllerRaw);
@@ -185,12 +185,12 @@ router.delete('/products/:id', authMiddleware, rateLimitMiddleware, async (c) =>
   return res;
 });
 
-// Barbers
-router.get('/barbers', authMiddleware, adaptController(barbersController.list));
-router.post('/barbers', authMiddleware, adaptController(barbersController.create));
-router.patch('/barbers/:id', authMiddleware, adaptController(barbersController.update));
-router.post('/barbers/:id/invite', authMiddleware, adaptController(barbersController.invite));
-router.delete('/barbers/:id', authMiddleware, adaptController(barbersController.destroy));
+// Profissionais
+router.get('/profissionais', authMiddleware, adaptController(profissionaisController.list));
+router.post('/profissionais', authMiddleware, adaptController(profissionaisController.create));
+router.patch('/profissionais/:id', authMiddleware, adaptController(profissionaisController.update));
+router.post('/profissionais/:id/invite', authMiddleware, adaptController(profissionaisController.invite));
+router.delete('/profissionais/:id', authMiddleware, adaptController(profissionaisController.destroy));
 
 // Clients
 router.get('/clients/fixed', authMiddleware, adaptController(clientsController.listFixed));
@@ -198,9 +198,9 @@ router.post('/clients/fixed', authMiddleware, adaptController(clientsController.
 router.put('/clients/fixed/:id', authMiddleware, adaptController(clientsController.updateFixed));
 router.delete('/clients/fixed/:id', authMiddleware, adaptController(clientsController.removeFixed));
 
-router.post('/clients/fixed/:id/cuts', authMiddleware, adaptController(clientsController.createCut));
-router.put('/clients/fixed/:id/cuts/:cutId', authMiddleware, adaptController(clientsController.updateCut));
-router.delete('/clients/fixed/:id/cuts/:cutId', authMiddleware, adaptController(clientsController.removeCut));
+router.post('/clients/fixed/:id/usos', authMiddleware, adaptController(clientsController.createCut));
+router.put('/clients/fixed/:id/usos/:usoId', authMiddleware, adaptController(clientsController.updateCut));
+router.delete('/clients/fixed/:id/usos/:usoId', authMiddleware, adaptController(clientsController.removeCut));
 
 router.get('/clients/waitlist', authMiddleware, adaptController(clientsController.listWaitlist));
 router.post('/clients/waitlist', authMiddleware, adaptController(clientsController.createWaitlist));

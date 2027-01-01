@@ -20,10 +20,10 @@ async function ownerWithShop(ctx, app, nome) {
 }
 
 // Profissional (não dono) com usuário próprio, vinculado ao negócio, e login real.
-async function barberWithLogin(ctx, app, shop, nome = "Profissional Fixture") {
+async function profissionalWithLogin(ctx, app, shop, nome = "Profissional Fixture") {
 	const user = await fx.createUser(ctx, { nome });
-	const barber = await fx.createBarber(ctx, { shopId: shop.id, userId: user.id, nome });
-	return { user, barber, headers: await fx.loginAs(app, user) };
+	const profissional = await fx.createProfissional(ctx, { shopId: shop.id, userId: user.id, nome });
+	return { user, profissional, headers: await fx.loginAs(app, user) };
 }
 
 // Forma de pagamento padrão do negócio (criada junto com ele) pelo código, ex.: "pix".
@@ -46,4 +46,4 @@ async function withFixtures(t, fn) {
 	t.same(await fx.countAllTables(), before, "sem resíduo no banco");
 }
 
-module.exports = { sql, ownerWithShop, barberWithLogin, paymentMethodId, withFixtures };
+module.exports = { sql, ownerWithShop, profissionalWithLogin, paymentMethodId, withFixtures };

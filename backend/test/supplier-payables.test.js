@@ -11,7 +11,7 @@ t.setTimeout(120000);
 
 async function insertPayable(ctx, shopId) {
 	const [row] = await sql(
-		`INSERT INTO contas_pagar_fornecedores (barbearia_id, origem_chave, fornecedor, descricao, valor, data_origem)
+		`INSERT INTO contas_pagar_fornecedores (negocio_id, origem_chave, fornecedor, descricao, valor, data_origem)
 		 VALUES ($1, $2, 'Fornecedor Fixture', 'Pomada', 25.50, '2026-06-01') RETURNING id`,
 		[shopId, `fx-${ctx.runId}-payable-${++ctx.counter}`],
 	);
@@ -39,21 +39,21 @@ t.test("supplier payable payment is idempotent", (t) =>
 	}),
 );
 
-t.test("barber cannot manage supplier payables", (t) =>
+t.test("profissional cannot manage supplier payables", (t) =>
 	withFixtures(t, async (ctx, app) => {
 		const a = await ownerWithShop(ctx, app, "Dono A");
-		const barberUser = await fx.createUser(ctx, { nome: "Barbeiro" });
-		await fx.createBarber(ctx, { shopId: a.shop.id, userId: barberUser.id });
-		const barberHeaders = await fx.loginAs(app, barberUser);
+		const profissionalUser = await fx.createUser(ctx, { nome: "Profissional" });
+		await fx.createProfissional(ctx, { shopId: a.shop.id, userId: profissionalUser.id });
+		const profissionalHeaders = await fx.loginAs(app, profissionalUser);
 
-		const res = await app.inject({ method: "GET", url: "/supplier-payables", headers: barberHeaders });
+		const res = await app.inject({ method: "GET", url: "/supplier-payables", headers: profissionalHeaders });
 		t.equal(res.statusCode, 403);
 
 		// Mesma regra no serviço real, com o usuário real carregado do banco.
 		const AuthService = require("../src/services/authService");
 		const service = require("../src/services/supplierPayablesService");
-		const user = await AuthService.getCurrentUser(barberUser.id);
-		t.equal(user.role, "barbeiro");
+		const user = await AuthService.getCurrentUser(profissionalUser.id);
+		t.equal(user.role, "profissional");
 		await t.rejects(service.list({}, user), { status: 403, code: "SUPPLIER_PAYABLES_FORBIDDEN" });
 	}),
 );

@@ -1,21 +1,21 @@
 const { AppError } = require("./errors");
 const { env } = require("../config/env");
 
-export function getDefaultBarbeariaId(): string {
-	if (!env.DEFAULT_BARBEARIA_ID) {
+export function getDefaultNegocioId(): string {
+	if (!env.DEFAULT_NEGOCIO_ID) {
 		throw new AppError(
 			500,
 			"TENANT_NOT_CONFIGURED",
-			"DEFAULT_BARBEARIA_ID is required until authentication context is implemented",
+			"DEFAULT_NEGOCIO_ID is required until authentication context is implemented",
 		);
 	}
 
-	return env.DEFAULT_BARBEARIA_ID;
+	return env.DEFAULT_NEGOCIO_ID;
 }
 
-export function getDefaultBarbeiroId(): string | null {
-	return env.DEFAULT_BARBEIRO_ID || null;
+export function getDefaultProfissionalId(): string | null {
+	return env.DEFAULT_PROFISSIONAL_ID || null;
 }
 
-if (typeof module !== "undefined" && module.exports) { module.exports = { getDefaultBarbeariaId, getDefaultBarbeiroId }; }
-export default { getDefaultBarbeariaId, getDefaultBarbeiroId };
+if (typeof module !== "undefined" && module.exports) { module.exports = { getDefaultNegocioId, getDefaultProfissionalId }; }
+export default { getDefaultNegocioId, getDefaultProfissionalId };

@@ -32,8 +32,8 @@ const appointmentSchema = z.object({
 	cliente_nome: z.string().min(1).optional(),
 	data: dateString.optional(),
 	hora: timeString.optional(),
-	barbearia_id: z.union([z.string(), z.number()]).optional(),
-	barbeiro_id: z.string().min(1).optional(),
+	negocio_id: z.union([z.string(), z.number()]).optional(),
+	profissional_id: z.string().min(1).optional(),
 	cliente_id: z.string().uuid().nullable().optional(),
 	client_name: z.string().min(1).optional(),
 	day_key: dateString.optional(),
@@ -46,7 +46,7 @@ const appointmentSchema = z.object({
 	products: z.array(itemSchema).optional(),
 	prazo_date: dateString.nullable().optional(),
 	payment_date: dateString.nullable().optional(),
-	barber_name: z.string().optional(),
+	profissional_name: z.string().optional(),
 	forma_pagamento_id: z.string().uuid().nullable().optional(),
 	payment_method_id: z.string().uuid().nullable().optional(),
 	forma_pagamento: z.string().optional(),
@@ -58,8 +58,7 @@ const appointmentSchema = z.object({
 const listQuerySchema = z.object({
 	data: dateString.optional(),
 	day_key: dateString.optional(),
-	barbeiro_id: z.string().min(1).optional(),
-	barber_id: z.string().min(1).optional(),
+	profissional_id: z.string().min(1).optional(),
 });
 
 const createSchema = appointmentSchema.superRefine((payload, ctx) => {

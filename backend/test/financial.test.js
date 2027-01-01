@@ -5,28 +5,28 @@ loadTestEnv();
 assertLocalOnly();
 
 const fx = require("./support/fixtures");
-const { sql, ownerWithShop, barberWithLogin, paymentMethodId, withFixtures } = require("./support/real-helpers");
+const { sql, ownerWithShop, profissionalWithLogin, paymentMethodId, withFixtures } = require("./support/real-helpers");
 
 t.setTimeout(120000);
 
 const json = (res) => JSON.parse(res.payload);
 const summaryUrl = (start, end, extra = "") => `/financial/summary?start_date=${start}&end_date=${end}${extra}`;
 
-// Barbeiro sem login, com comissão definida, para os casos em que só o admin consulta.
-async function barberWithCommission(ctx, shop, nome, comissao) {
-	const barber = await fx.createBarber(ctx, { shopId: shop.id, nome });
-	await sql("UPDATE barbeiros SET comissao_percent = $2 WHERE id = $1", [barber.id, comissao]);
-	return barber;
+// Profissional sem login, com comissão definida, para os casos em que só o admin consulta.
+async function profissionalWithCommission(ctx, shop, nome, comissao) {
+	const profissional = await fx.createProfissional(ctx, { shopId: shop.id, nome });
+	await sql("UPDATE profissionais SET comissao_percent = $2 WHERE id = $1", [profissional.id, comissao]);
+	return profissional;
 }
 
 // Atendimento já pago gravado direto no banco (a rota de resumo é que está sob teste).
-async function insertPaid(shopId, barberId, { methodId, total, fee = 0, net = total, date, time }) {
+async function insertPaid(shopId, profissionalId, { methodId, total, fee = 0, net = total, date, time }) {
 	return (
 		await sql(
-			`INSERT INTO agendamentos (barbearia_id, barbeiro_id, cliente_nome, data, hora, valor_manual, total, status_atendimento,
+			`INSERT INTO agendamentos (negocio_id, profissional_id, cliente_nome, data, hora, valor_manual, total, status_atendimento,
 			        status_pagamento, forma_pagamento_id, taxa_pagamento_valor, valor_liquido, data_pagamento)
 			 VALUES ($1, $2, 'Cliente', $5, $6, $3, $3, 'concluido', 'pago', $4, $7, $8, $5) RETURNING id`,
-			[shopId, barberId, total, methodId, date, time, fee, net],
+			[shopId, profissionalId, total, methodId, date, time, fee, net],
 		)
 	)[0].id;
 }
@@ -34,8 +34,8 @@ async function insertPaid(shopId, barberId, { methodId, total, fee = 0, net = to
 t.test("admin financial summary splits paid appointments by commission", (t) =>
 	withFixtures(t, async (ctx, app) => {
 		const a = await ownerWithShop(ctx, app, "Dono Resumo");
-		const renan = await barberWithCommission(ctx, a.shop, "Renan", 50);
-		const joao = await barberWithCommission(ctx, a.shop, "Joao", 60);
+		const renan = await profissionalWithCommission(ctx, a.shop, "Renan", 50);
+		const joao = await profissionalWithCommission(ctx, a.shop, "Joao", 60);
 		const pix = await paymentMethodId(a.shop.id, "pix");
 		const credit = await paymentMethodId(a.shop.id, "cartao_credito");
 		// Datas diferentes para a ordem dos grupos (o financeiro ordena por data de pagamento) ser determinística.
@@ -47,12 +47,12 @@ t.test("admin financial summary splits paid appointments by commission", (t) =>
 		const summary = json(res);
 
 		t.equal(summary.total_pago_geral, 300);
-		t.equal(summary.total_barbeiros, 170);
-		t.equal(summary.total_barbearia, 130);
+		t.equal(summary.total_profissionais, 170);
+		t.equal(summary.total_negocio, 130);
 		t.equal(summary.quantidade_atendimentos_pagos, 2);
-		t.equal(summary.resumo_por_barbeiro.length, 2);
-		t.equal(summary.resumo_por_barbeiro[0].parte_barbeiro, 50);
-		t.equal(summary.resumo_por_barbeiro[1].parte_barbearia, 80);
+		t.equal(summary.resumo_por_profissional.length, 2);
+		t.equal(summary.resumo_por_profissional[0].parte_profissional, 50);
+		t.equal(summary.resumo_por_profissional[1].parte_negocio, 80);
 		t.equal(summary.resumo_por_forma_pagamento.length, 2);
 		const [pixName] = await sql("SELECT nome FROM formas_pagamento WHERE id = $1", [pix]);
 		t.same(summary.resumo_por_forma_pagamento[0], {
@@ -70,12 +70,12 @@ t.test("admin financial summary splits paid appointments by commission", (t) =>
 t.test("paid manual debt enters consolidated cash on payment date", (t) =>
 	withFixtures(t, async (ctx, app) => {
 		const a = await ownerWithShop(ctx, app, "Dono Dívida Manual");
-		const renan = await barberWithCommission(ctx, a.shop, "Renan", 50);
+		const renan = await profissionalWithCommission(ctx, a.shop, "Renan", 50);
 		const pix = await paymentMethodId(a.shop.id, "pix");
 		const insertDebt = async (descricao, dataDivida) =>
 			(
 				await sql(
-					`INSERT INTO contas_receber (barbearia_id, barbeiro_id, nome_cliente, descricao, valor, data_divida)
+					`INSERT INTO contas_receber (negocio_id, profissional_id, nome_cliente, descricao, valor, data_divida)
 					 VALUES ($1, $2, 'Devedor', $3, 60, $4) RETURNING id`,
 					[a.shop.id, renan.id, descricao, dataDivida],
 				)
@@ -101,38 +101,38 @@ t.test("paid manual debt enters consolidated cash on payment date", (t) =>
 		t.equal(res.statusCode, 200);
 		const summary = json(res);
 		t.equal(summary.total_pago_geral, 60);
-		t.equal(summary.total_barbearia, 30);
-		t.equal(summary.total_barbeiros, 30);
+		t.equal(summary.total_negocio, 30);
+		t.equal(summary.total_profissionais, 30);
 		t.equal(summary.quantidade_atendimentos_pagos, 1);
 	}),
 );
 
-t.test("barber financial summary only uses own barber", (t) =>
+t.test("profissional financial summary only uses own profissional", (t) =>
 	withFixtures(t, async (ctx, app) => {
-		const a = await ownerWithShop(ctx, app, "Dono Barbeiro Próprio");
-		const renan = await barberWithLogin(ctx, app, a.shop, "Renan");
-		await sql("UPDATE barbeiros SET comissao_percent = 50 WHERE id = $1", [renan.barber.id]);
-		const outro = await barberWithCommission(ctx, a.shop, "Outro", 50);
+		const a = await ownerWithShop(ctx, app, "Dono Profissional Próprio");
+		const renan = await profissionalWithLogin(ctx, app, a.shop, "Renan");
+		await sql("UPDATE profissionais SET comissao_percent = 50 WHERE id = $1", [renan.profissional.id]);
+		const outro = await profissionalWithCommission(ctx, a.shop, "Outro", 50);
 		const pix = await paymentMethodId(a.shop.id, "pix");
-		await insertPaid(a.shop.id, renan.barber.id, { methodId: pix, total: 80, date: "2026-06-15", time: "10:00" });
+		await insertPaid(a.shop.id, renan.profissional.id, { methodId: pix, total: 80, date: "2026-06-15", time: "10:00" });
 		await insertPaid(a.shop.id, outro.id, { methodId: pix, total: 500, date: "2026-06-15", time: "11:00" });
 
 		const res = await app.inject({ method: "GET", url: summaryUrl("2026-06-15", "2026-06-15"), headers: renan.headers });
 		t.equal(res.statusCode, 200);
 		const summary = json(res);
 
-		t.equal(summary.barbeiro_id, renan.barber.id);
-		t.equal(summary.total_pago, 80, "ignora o atendimento do outro barbeiro");
-		t.equal(summary.parte_barbeiro, 40);
-		t.equal(summary.parte_barbearia, 40);
+		t.equal(summary.profissional_id, renan.profissional.id);
+		t.equal(summary.total_pago, 80, "ignora o atendimento do outro profissional");
+		t.equal(summary.parte_profissional, 40);
+		t.equal(summary.parte_negocio, 40);
 	}),
 );
 
 t.test("financial summary discounts card fees before commission split", (t) =>
 	withFixtures(t, async (ctx, app) => {
 		const a = await ownerWithShop(ctx, app, "Dono Taxa");
-		const renan = await barberWithLogin(ctx, app, a.shop, "Renan");
-		await sql("UPDATE barbeiros SET comissao_percent = 50 WHERE id = $1", [renan.barber.id]);
+		const renan = await profissionalWithLogin(ctx, app, a.shop, "Renan");
+		await sql("UPDATE profissionais SET comissao_percent = 50 WHERE id = $1", [renan.profissional.id]);
 		const credit = await paymentMethodId(a.shop.id, "cartao_credito");
 		await sql("UPDATE formas_pagamento SET taxa_percentual = 1.71 WHERE id = $1", [credit]);
 
@@ -155,9 +155,9 @@ t.test("financial summary discounts card fees before commission split", (t) =>
 		t.equal(summary.total_pago_geral, 100);
 		t.equal(summary.total_taxas, 1.71);
 		t.equal(summary.total_liquido, 98.29);
-		t.equal(summary.total_barbeiros, 49.15);
-		t.equal(summary.total_barbearia, 49.15);
-		t.equal(summary.resumo_por_barbeiro[0].total_liquido, 98.29);
+		t.equal(summary.total_profissionais, 49.15);
+		t.equal(summary.total_negocio, 49.15);
+		t.equal(summary.resumo_por_profissional[0].total_liquido, 98.29);
 		t.equal(summary.resumo_por_forma_pagamento[0].total_taxas, 1.71);
 		t.equal(summary.resumo_por_forma_pagamento[0].total_liquido, 98.29);
 	}),
@@ -166,11 +166,11 @@ t.test("financial summary discounts card fees before commission split", (t) =>
 t.test("financial summary calculates consigned product payable and profit", (t) =>
 	withFixtures(t, async (ctx, app) => {
 		const a = await ownerWithShop(ctx, app, "Dono Consignado");
-		const samuel = await barberWithLogin(ctx, app, a.shop, "Samuel");
-		await sql("UPDATE barbeiros SET comissao_percent = 50 WHERE id = $1", [samuel.barber.id]);
+		const samuel = await profissionalWithLogin(ctx, app, a.shop, "Samuel");
+		await sql("UPDATE profissionais SET comissao_percent = 50 WHERE id = $1", [samuel.profissional.id]);
 		const pix = await paymentMethodId(a.shop.id, "pix");
 		const [product] = await sql(
-			`INSERT INTO produtos (barbearia_id, nome, preco, tipo_compra, custo, fornecedor, comissao_venda_percentual, quantidade_estoque)
+			`INSERT INTO produtos (negocio_id, nome, preco, tipo_compra, custo, fornecedor, comissao_venda_percentual, quantidade_estoque)
 			 VALUES ($1, 'Pomada', 50, 'consignado', 30, 'Fornecedor A', 50, 10) RETURNING id`,
 			[a.shop.id],
 		);
@@ -208,10 +208,10 @@ t.test("financial summary calculates consigned product payable and profit", (t) 
 		t.equal(productSummary.total_custo, 60);
 		t.equal(productSummary.total_lucro, 40);
 		t.equal(productSummary.total_fornecedor_pagar, 60);
-		t.equal(productSummary.total_comissao_barbeiros, 20);
-		t.equal(productSummary.total_lucro_barbearia, 20);
-		t.equal(summary.total_barbeiros, 20);
-		t.equal(summary.total_barbearia, 20);
+		t.equal(productSummary.total_comissao_profissionais, 20);
+		t.equal(productSummary.total_lucro_negocio, 20);
+		t.equal(summary.total_profissionais, 20);
+		t.equal(summary.total_negocio, 20);
 		t.same(productSummary.resumo_por_fornecedor[0], {
 			fornecedor: "Fornecedor A",
 			quantidade: 2,
@@ -227,11 +227,11 @@ t.test("financial summary calculates consigned product payable and profit", (t) 
 t.test("product-only sale does not apply service commission to gross revenue", (t) =>
 	withFixtures(t, async (ctx, app) => {
 		const a = await ownerWithShop(ctx, app, "Dono Gel");
-		const samuel = await barberWithLogin(ctx, app, a.shop, "Samuel");
-		await sql("UPDATE barbeiros SET comissao_percent = 50 WHERE id = $1", [samuel.barber.id]);
+		const samuel = await profissionalWithLogin(ctx, app, a.shop, "Samuel");
+		await sql("UPDATE profissionais SET comissao_percent = 50 WHERE id = $1", [samuel.profissional.id]);
 		const pix = await paymentMethodId(a.shop.id, "pix");
 		const [gel] = await sql(
-			`INSERT INTO produtos (barbearia_id, nome, preco, tipo_compra, custo, comissao_venda_percentual, quantidade_estoque)
+			`INSERT INTO produtos (negocio_id, nome, preco, tipo_compra, custo, comissao_venda_percentual, quantidade_estoque)
 			 VALUES ($1, 'Gel', 25, 'avista', 13, 0, 10) RETURNING id`,
 			[a.shop.id],
 		);
@@ -256,31 +256,31 @@ t.test("product-only sale does not apply service commission to gross revenue", (
 		t.equal(res.statusCode, 200);
 		const summary = json(res);
 		t.equal(summary.total_pago_geral, 25);
-		t.equal(summary.total_barbeiros, 0);
-		t.equal(summary.total_barbearia, 12);
+		t.equal(summary.total_profissionais, 0);
+		t.equal(summary.total_negocio, 12);
 		t.equal(summary.resumo_produtos.total_custo, 13);
 	}),
 );
 
-t.test("barber cannot request another barber financial summary", (t) =>
+t.test("profissional cannot request another profissional financial summary", (t) =>
 	withFixtures(t, async (ctx, app) => {
 		const a = await ownerWithShop(ctx, app, "Dono Proibido");
-		const renan = await barberWithLogin(ctx, app, a.shop, "Renan");
-		const outro = await barberWithCommission(ctx, a.shop, "Outro", 50);
+		const renan = await profissionalWithLogin(ctx, app, a.shop, "Renan");
+		const outro = await profissionalWithCommission(ctx, a.shop, "Outro", 50);
 		const pix = await paymentMethodId(a.shop.id, "pix");
 		await insertPaid(a.shop.id, outro.id, { methodId: pix, total: 500, date: "2026-06-15", time: "11:00" });
 
-		const res = await app.inject({ method: "GET", url: summaryUrl("2026-06-15", "2026-06-15", `&barbeiro_id=${outro.id}`), headers: renan.headers });
+		const res = await app.inject({ method: "GET", url: summaryUrl("2026-06-15", "2026-06-15", `&profissional_id=${outro.id}`), headers: renan.headers });
 		t.equal(res.statusCode, 403);
 		t.equal(json(res).code, "FINANCIAL_FORBIDDEN");
-		t.notMatch(res.payload, /500/, "resposta não vaza o financeiro do outro barbeiro");
+		t.notMatch(res.payload, /500/, "resposta não vaza o financeiro do outro profissional");
 	}),
 );
 
 t.test("GET /financial/summary returns authenticated admin summary", (t) =>
 	withFixtures(t, async (ctx, app) => {
 		const a = await ownerWithShop(ctx, app, "Dono Rota");
-		const renan = await barberWithCommission(ctx, a.shop, "Renan", 50);
+		const renan = await profissionalWithCommission(ctx, a.shop, "Renan", 50);
 		const pix = await paymentMethodId(a.shop.id, "pix");
 		await insertPaid(a.shop.id, renan.id, { methodId: pix, total: 100, date: "2026-05-17", time: "10:00" });
 
@@ -288,8 +288,8 @@ t.test("GET /financial/summary returns authenticated admin summary", (t) =>
 		t.equal(res.statusCode, 200);
 		const body = json(res);
 		t.equal(body.total_pago_geral, 100);
-		t.equal(body.total_barbearia, 50);
-		t.equal(body.total_barbeiros, 50);
+		t.equal(body.total_negocio, 50);
+		t.equal(body.total_profissionais, 50);
 
 		const semToken = await app.inject({ method: "GET", url: summaryUrl("2026-05-17", "2026-05-17") });
 		t.equal(semToken.statusCode, 401, "sem login a rota recusa");

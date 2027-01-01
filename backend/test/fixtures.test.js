@@ -15,23 +15,23 @@ t.test("fixtures reais: login, papéis e resíduo zero", async (t) => {
 	try {
 		const owner = await fx.createUser(ctx, { nome: "Dono Fixture" });
 		const shop = await fx.createShop(ctx, { ownerId: owner.id });
-		const barberUser = await fx.createUser(ctx, { nome: "Barbeiro Fixture" });
-		await fx.createBarber(ctx, { shopId: shop.id, userId: barberUser.id });
+		const profissionalUser = await fx.createUser(ctx, { nome: "Profissional Fixture" });
+		await fx.createProfissional(ctx, { shopId: shop.id, userId: profissionalUser.id });
 
 		const ownerAuth = await fx.loginAs(app, owner);
 		const me = await app.inject({ method: "GET", url: "/auth/me", headers: ownerAuth });
 		t.equal(me.statusCode, 200);
 		t.equal(JSON.parse(me.payload).role, "admin");
-		t.equal(JSON.parse(me.payload).barbearia_id, shop.id);
+		t.equal(JSON.parse(me.payload).negocio_id, shop.id);
 
-		const barberAuth = await fx.loginAs(app, barberUser);
-		const barberMe = await app.inject({ method: "GET", url: "/auth/me", headers: barberAuth });
-		t.equal(JSON.parse(barberMe.payload).role, "barbeiro");
+		const profissionalAuth = await fx.loginAs(app, profissionalUser);
+		const profissionalMe = await app.inject({ method: "GET", url: "/auth/me", headers: profissionalAuth });
+		t.equal(JSON.parse(profissionalMe.payload).role, "profissional");
 
 		const forbidden = await app.inject({
 			method: "POST",
 			url: "/services",
-			headers: barberAuth,
+			headers: profissionalAuth,
 			payload: { nome: "Corte", preco: 30, duracao_minutos: 30 },
 		});
 		t.equal(forbidden.statusCode, 403);

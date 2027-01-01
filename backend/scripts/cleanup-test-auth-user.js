@@ -2,7 +2,7 @@ require("dotenv").config();
 const { createClient } = require("@supabase/supabase-js");
 
 const email = process.env.TEST_AUTH_EMAIL_TO_DELETE;
-const key = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_ANON_KEY;
+const key = process.env.SUPABASE_SERVICE_KEY;
 
 if (!email || !process.env.SUPABASE_URL || !key) {
 	process.exit(0);

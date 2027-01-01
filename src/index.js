@@ -39,7 +39,7 @@ app.get('/health', (c) => c.json({ ok: true }));
 app.get('/health/db', async (c) => {
   try {
     const supabase = getSupabase(c);
-    const { error } = await supabase.from('barbearias').select('id').limit(1);
+    const { error } = await supabase.from('negocios').select('id').limit(1);
     if (error) {
       return c.json({ ok: false, database: false, error: error.message }, 500);
     }

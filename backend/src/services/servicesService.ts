@@ -2,19 +2,19 @@ const ServicesRepository = require("../repositories/servicesRepository");
 const AuditService = require("./auditService");
 import { AppError } from "../lib/errors";
 
-function getBarbeariaContext(user: any) {
-	if (!user?.barbearia_id) {
+function getNegocioContext(user: any) {
+	if (!user?.negocio_id) {
 		throw new AppError(
 			403,
-			"BARBEARIA_CONTEXT_REQUIRED",
-			"Usuario sem barbearia vinculada.",
+			"NEGOCIO_CONTEXT_REQUIRED",
+			"Usuario sem negocio vinculado.",
 		);
 	}
-	return { barbeariaId: user.barbearia_id };
+	return { negocioId: user.negocio_id };
 }
 
 function assertAdminContext(user: any) {
-	const context = getBarbeariaContext(user);
+	const context = getNegocioContext(user);
 	if (user.role !== "admin") {
 		throw new AppError(
 			403,
@@ -26,7 +26,7 @@ function assertAdminContext(user: any) {
 }
 
 export async function listServices(user: any) {
-	return ServicesRepository.findAll(getBarbeariaContext(user));
+	return ServicesRepository.findAll(getNegocioContext(user));
 }
 
 export async function createService(payload: Record<string, any>, user: any) {

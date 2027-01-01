@@ -4,7 +4,7 @@ const { loadTestEnv, assertLocalOnly } = require("./support/local-guard");
 loadTestEnv();
 assertLocalOnly();
 
-const { sql, ownerWithShop, barberWithLogin, paymentMethodId, withFixtures } = require("./support/real-helpers");
+const { sql, ownerWithShop, profissionalWithLogin, paymentMethodId, withFixtures } = require("./support/real-helpers");
 const AuthService = require("../src/services/authService");
 const ServicesService = require("../src/services/servicesService");
 const ProductsService = require("../src/services/productsService");
@@ -14,24 +14,24 @@ const AppointmentsService = require("../src/services/appointmentsService");
 
 t.setTimeout(120000);
 
-// Barbearia real: dono (admin) e barbeiro (usuário próprio) com login real, mais um registro de cada
+// Negocio real: dono (admin) e profissional (usuário próprio) com login real, mais um registro de cada
 // recurso protegido para provar, pelo banco, que a negativa não alterou nada.
 async function setup(ctx, app) {
 	const a = await ownerWithShop(ctx, app, "Dono RBAC");
-	const b = await barberWithLogin(ctx, app, a.shop, "Barbeiro RBAC");
+	const b = await profissionalWithLogin(ctx, app, a.shop, "Profissional RBAC");
 	const shopId = a.shop.id;
-	const [service] = await sql("INSERT INTO servicos (barbearia_id, nome, preco) VALUES ($1, 'Corte', 50) RETURNING id", [shopId]);
-	const [product] = await sql("INSERT INTO produtos (barbearia_id, nome, preco) VALUES ($1, 'Pomada', 30) RETURNING id", [shopId]);
-	const [expense] = await sql("INSERT INTO despesas (barbearia_id, descricao, valor, data) VALUES ($1, 'Energia', 150, '2026-06-15') RETURNING id", [shopId]);
+	const [service] = await sql("INSERT INTO servicos (negocio_id, nome, preco) VALUES ($1, 'Corte', 50) RETURNING id", [shopId]);
+	const [product] = await sql("INSERT INTO produtos (negocio_id, nome, preco) VALUES ($1, 'Pomada', 30) RETURNING id", [shopId]);
+	const [expense] = await sql("INSERT INTO despesas (negocio_id, descricao, valor, data) VALUES ($1, 'Energia', 150, '2026-06-15') RETURNING id", [shopId]);
 	const [receivable] = await sql(
-		"INSERT INTO contas_receber (barbearia_id, nome_cliente, descricao, valor, data_divida) VALUES ($1, 'Cliente', 'Cobrança', 50, '2026-06-15') RETURNING id",
+		"INSERT INTO contas_receber (negocio_id, nome_cliente, descricao, valor, data_divida) VALUES ($1, 'Cliente', 'Cobrança', 50, '2026-06-15') RETURNING id",
 		[shopId],
 	);
 	return {
 		...a,
-		barber: b,
+		profissional: b,
 		adminUser: await AuthService.getCurrentUser(a.owner.id),
-		barberUser: await AuthService.getCurrentUser(b.user.id),
+		profissionalUser: await AuthService.getCurrentUser(b.user.id),
 		service,
 		product,
 		expense,
@@ -41,31 +41,31 @@ async function setup(ctx, app) {
 
 // Estado dos recursos protegidos; deve ser idêntico antes e depois das tentativas negadas.
 const snapshot = async (s) => ({
-	servicos: await sql("SELECT id, nome, preco::float AS preco FROM servicos WHERE barbearia_id = $1 ORDER BY id", [s.shop.id]),
-	produtos: await sql("SELECT id, nome, preco::float AS preco FROM produtos WHERE barbearia_id = $1 ORDER BY id", [s.shop.id]),
-	despesas: await sql("SELECT id, descricao, valor::float AS valor FROM despesas WHERE barbearia_id = $1 ORDER BY id", [s.shop.id]),
-	contas_receber: await sql("SELECT id, valor::float AS valor, status FROM contas_receber WHERE barbearia_id = $1 ORDER BY id", [s.shop.id]),
+	servicos: await sql("SELECT id, nome, preco::float AS preco FROM servicos WHERE negocio_id = $1 ORDER BY id", [s.shop.id]),
+	produtos: await sql("SELECT id, nome, preco::float AS preco FROM produtos WHERE negocio_id = $1 ORDER BY id", [s.shop.id]),
+	despesas: await sql("SELECT id, descricao, valor::float AS valor FROM despesas WHERE negocio_id = $1 ORDER BY id", [s.shop.id]),
+	contas_receber: await sql("SELECT id, valor::float AS valor, status FROM contas_receber WHERE negocio_id = $1 ORDER BY id", [s.shop.id]),
 });
 
 t.test("RBAC 403 Restrictions & Paid Appointment Immutability Suite", async (t) => {
 	t.test("servicesService blocks non-admin users (HTTP 403 SERVICES_FORBIDDEN)", (t) =>
 		withFixtures(t, async (ctx, app) => {
 			const s = await setup(ctx, app);
-			t.equal(s.barberUser.role, "barbeiro");
+			t.equal(s.profissionalUser.role, "profissional");
 			const before = await snapshot(s);
 
 			await t.rejects(
-				ServicesService.createService({ name: "Corte", price: 50 }, s.barberUser),
+				ServicesService.createService({ name: "Corte", price: 50 }, s.profissionalUser),
 				{ status: 403, code: "SERVICES_FORBIDDEN" },
 				"createService rejects non-admin with 403",
 			);
 			await t.rejects(
-				ServicesService.updateService(s.service.id, { price: 60 }, s.barberUser),
+				ServicesService.updateService(s.service.id, { price: 60 }, s.profissionalUser),
 				{ status: 403, code: "SERVICES_FORBIDDEN" },
 				"updateService rejects non-admin with 403",
 			);
 			await t.rejects(
-				ServicesService.deleteService(s.service.id, s.barberUser),
+				ServicesService.deleteService(s.service.id, s.profissionalUser),
 				{ status: 403, code: "SERVICES_FORBIDDEN" },
 				"deleteService rejects non-admin with 403",
 			);
@@ -79,17 +79,17 @@ t.test("RBAC 403 Restrictions & Paid Appointment Immutability Suite", async (t) 
 			const before = await snapshot(s);
 
 			await t.rejects(
-				ProductsService.createProduct({ name: "Pomada", price: 30 }, s.barberUser),
+				ProductsService.createProduct({ name: "Pomada", price: 30 }, s.profissionalUser),
 				{ status: 403, code: "PRODUCTS_FORBIDDEN" },
 				"createProduct rejects non-admin with 403",
 			);
 			await t.rejects(
-				ProductsService.updateProduct(s.product.id, { price: 35 }, s.barberUser),
+				ProductsService.updateProduct(s.product.id, { price: 35 }, s.profissionalUser),
 				{ status: 403, code: "PRODUCTS_FORBIDDEN" },
 				"updateProduct rejects non-admin with 403",
 			);
 			await t.rejects(
-				ProductsService.deleteProduct(s.product.id, s.barberUser),
+				ProductsService.deleteProduct(s.product.id, s.profissionalUser),
 				{ status: 403, code: "PRODUCTS_FORBIDDEN" },
 				"deleteProduct rejects non-admin with 403",
 			);
@@ -103,17 +103,17 @@ t.test("RBAC 403 Restrictions & Paid Appointment Immutability Suite", async (t) 
 			const before = await snapshot(s);
 
 			await t.rejects(
-				ExpensesService.createExpense({ description: "Energia", value: 150 }, s.barberUser),
+				ExpensesService.createExpense({ description: "Energia", value: 150 }, s.profissionalUser),
 				{ status: 403, code: "EXPENSES_FORBIDDEN" },
 				"createExpense rejects non-admin with 403",
 			);
 			await t.rejects(
-				ExpensesService.updateExpense(s.expense.id, { value: 160 }, s.barberUser),
+				ExpensesService.updateExpense(s.expense.id, { value: 160 }, s.profissionalUser),
 				{ status: 403, code: "EXPENSES_FORBIDDEN" },
 				"updateExpense rejects non-admin with 403",
 			);
 			await t.rejects(
-				ExpensesService.deleteExpense(s.expense.id, s.barberUser),
+				ExpensesService.deleteExpense(s.expense.id, s.profissionalUser),
 				{ status: 403, code: "EXPENSES_FORBIDDEN" },
 				"deleteExpense rejects non-admin with 403",
 			);
@@ -128,22 +128,22 @@ t.test("RBAC 403 Restrictions & Paid Appointment Immutability Suite", async (t) 
 			const before = await snapshot(s);
 
 			await t.rejects(
-				ReceivablesService.create({ description: "Cobrança", value: 50 }, s.barberUser),
+				ReceivablesService.create({ description: "Cobrança", value: 50 }, s.profissionalUser),
 				{ status: 403, code: "RECEIVABLES_FORBIDDEN" },
 				"receivables create rejects non-admin with 403",
 			);
 			await t.rejects(
-				ReceivablesService.update(s.receivable.id, { value: 60 }, s.barberUser),
+				ReceivablesService.update(s.receivable.id, { value: 60 }, s.profissionalUser),
 				{ status: 403, code: "RECEIVABLES_FORBIDDEN" },
 				"receivables update rejects non-admin with 403",
 			);
 			await t.rejects(
-				ReceivablesService.receive(s.receivable.id, { payment_method_id: pix }, s.barberUser),
+				ReceivablesService.receive(s.receivable.id, { payment_method_id: pix }, s.profissionalUser),
 				{ status: 403, code: "RECEIVABLES_FORBIDDEN" },
 				"receivables receive rejects non-admin with 403",
 			);
 			await t.rejects(
-				ReceivablesService.cancel(s.receivable.id, s.barberUser),
+				ReceivablesService.cancel(s.receivable.id, s.profissionalUser),
 				{ status: 403, code: "RECEIVABLES_FORBIDDEN" },
 				"receivables cancel rejects non-admin with 403",
 			);
@@ -222,34 +222,34 @@ t.test("RBAC 403 Restrictions & Paid Appointment Immutability Suite", async (t) 
 		}),
 	);
 
-	t.test("REAL HTTP ROUTE INTEGRATION: requireRole(['admin']) middleware enforces HTTP 403 for role 'barbeiro'", (t) =>
+	t.test("REAL HTTP ROUTE INTEGRATION: requireRole(['admin']) middleware enforces HTTP 403 for role 'profissional'", (t) =>
 		withFixtures(t, async (ctx, app) => {
 			const s = await setup(ctx, app);
-			const headers = s.barber.headers;
+			const headers = s.profissional.headers;
 			const pix = await paymentMethodId(s.shop.id);
 			const before = await snapshot(s);
 			const call = async (method, url, payload) => (await app.inject({ method, url, headers, payload })).statusCode;
 
 			// 1. Services HTTP routes (POST, PUT, DELETE) -> HTTP 403
-			t.equal(await call("POST", "/services", { name: "Corte", price: 50 }), 403, "POST /services returns 403 for barbeiro");
-			t.equal(await call("PUT", `/services/${s.service.id}`, { price: 60 }), 403, "PUT /services/:id returns 403 for barbeiro");
-			t.equal(await call("DELETE", `/services/${s.service.id}`), 403, "DELETE /services/:id returns 403 for barbeiro");
+			t.equal(await call("POST", "/services", { name: "Corte", price: 50 }), 403, "POST /services returns 403 for profissional");
+			t.equal(await call("PUT", `/services/${s.service.id}`, { price: 60 }), 403, "PUT /services/:id returns 403 for profissional");
+			t.equal(await call("DELETE", `/services/${s.service.id}`), 403, "DELETE /services/:id returns 403 for profissional");
 
 			// 2. Products HTTP routes (POST, PUT, DELETE) -> HTTP 403
-			t.equal(await call("POST", "/products", { name: "Pomada", price: 30 }), 403, "POST /products returns 403 for barbeiro");
-			t.equal(await call("PUT", `/products/${s.product.id}`, { price: 35 }), 403, "PUT /products/:id returns 403 for barbeiro");
-			t.equal(await call("DELETE", `/products/${s.product.id}`), 403, "DELETE /products/:id returns 403 for barbeiro");
+			t.equal(await call("POST", "/products", { name: "Pomada", price: 30 }), 403, "POST /products returns 403 for profissional");
+			t.equal(await call("PUT", `/products/${s.product.id}`, { price: 35 }), 403, "PUT /products/:id returns 403 for profissional");
+			t.equal(await call("DELETE", `/products/${s.product.id}`), 403, "DELETE /products/:id returns 403 for profissional");
 
 			// 3. Expenses HTTP routes (POST, PUT, DELETE) -> HTTP 403
-			t.equal(await call("POST", "/expenses", { name: "Luz", value: 100, date: "2026-06-15" }), 403, "POST /expenses returns 403 for barbeiro");
-			t.equal(await call("PUT", `/expenses/${s.expense.id}`, { value: 110 }), 403, "PUT /expenses/:id returns 403 for barbeiro");
-			t.equal(await call("DELETE", `/expenses/${s.expense.id}`), 403, "DELETE /expenses/:id returns 403 for barbeiro");
+			t.equal(await call("POST", "/expenses", { name: "Luz", value: 100, date: "2026-06-15" }), 403, "POST /expenses returns 403 for profissional");
+			t.equal(await call("PUT", `/expenses/${s.expense.id}`, { value: 110 }), 403, "PUT /expenses/:id returns 403 for profissional");
+			t.equal(await call("DELETE", `/expenses/${s.expense.id}`), 403, "DELETE /expenses/:id returns 403 for profissional");
 
 			// 4. Receivables HTTP routes (POST, PUT, POST /receive, DELETE) -> HTTP 403
-			t.equal(await call("POST", "/receivables", { value: 50 }), 403, "POST /receivables returns 403 for barbeiro");
-			t.equal(await call("PUT", `/receivables/${s.receivable.id}`, { value: 60 }), 403, "PUT /receivables/:id returns 403 for barbeiro");
-			t.equal(await call("POST", `/receivables/${s.receivable.id}/receive`, { payment_method_id: pix }), 403, "POST /receivables/:id/receive returns 403 for barbeiro");
-			t.equal(await call("DELETE", `/receivables/${s.receivable.id}`), 403, "DELETE /receivables/:id returns 403 for barbeiro");
+			t.equal(await call("POST", "/receivables", { value: 50 }), 403, "POST /receivables returns 403 for profissional");
+			t.equal(await call("PUT", `/receivables/${s.receivable.id}`, { value: 60 }), 403, "PUT /receivables/:id returns 403 for profissional");
+			t.equal(await call("POST", `/receivables/${s.receivable.id}/receive`, { payment_method_id: pix }), 403, "POST /receivables/:id/receive returns 403 for profissional");
+			t.equal(await call("DELETE", `/receivables/${s.receivable.id}`), 403, "DELETE /receivables/:id returns 403 for profissional");
 
 			t.same(await snapshot(s), before, "nenhuma rota negada alterou o banco");
 		}),
