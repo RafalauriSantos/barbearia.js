@@ -24,7 +24,7 @@ exports.up = async function (knex) {
 			
 			RETURN v_attempts;
 		END;
-		$$ LANGUAGE plpgsql SECURITY DEFINER;
+		$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 		CREATE OR REPLACE FUNCTION public.incrementar_tentativas_codigo_recuperacao(p_id uuid)
 		RETURNS int AS $$
@@ -38,7 +38,7 @@ exports.up = async function (knex) {
 			
 			RETURN v_attempts;
 		END;
-		$$ LANGUAGE plpgsql SECURITY DEFINER;
+		$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 		-- Block 5d: Login attempts log
 		CREATE TABLE IF NOT EXISTS public.login_attempts (

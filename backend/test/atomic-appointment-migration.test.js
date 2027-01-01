@@ -22,8 +22,8 @@ t.test("atomic appointment migration contains tenant and consistency guards", (t
 		"FOR UPDATE",
 		"contas_receber",
 		"contas_pagar_fornecedores",
-		"barbearia_id",
-		"UNIQUE (barbearia_id, codigo)",
+		"negocio_id",
+		"UNIQUE (negocio_id, codigo)",
 	]) {
 		t.match(source, requirement, requirement);
 	}

@@ -1,16 +1,16 @@
 exports.up = async function (knex) {
 	await knex.raw(`
-		ALTER TABLE public.cliente_cortes
+		ALTER TABLE public.cliente_usos
 			ADD COLUMN IF NOT EXISTS agendamento_id uuid REFERENCES public.agendamentos(id) ON DELETE SET NULL;
 
-		CREATE UNIQUE INDEX IF NOT EXISTS idx_cliente_cortes_agendamento_unique
-			ON public.cliente_cortes(agendamento_id)
+		CREATE UNIQUE INDEX IF NOT EXISTS idx_cliente_usos_agendamento_unique
+			ON public.cliente_usos(agendamento_id)
 			WHERE agendamento_id IS NOT NULL;
 
 		CREATE TABLE IF NOT EXISTS public.contas_pagar_fornecedores (
 			id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-			barbearia_id uuid NOT NULL REFERENCES public.barbearias(id) ON DELETE CASCADE,
-			barbeiro_id uuid REFERENCES public.barbeiros(id) ON DELETE SET NULL,
+			negocio_id uuid NOT NULL REFERENCES public.negocios(id) ON DELETE CASCADE,
+			profissional_id uuid REFERENCES public.profissionais(id) ON DELETE SET NULL,
 			agendamento_id uuid REFERENCES public.agendamentos(id) ON DELETE SET NULL,
 			produto_id uuid REFERENCES public.produtos(id) ON DELETE SET NULL,
 			origem_chave varchar NOT NULL UNIQUE,
@@ -33,15 +33,15 @@ exports.up = async function (knex) {
 			ON public.despesas(conta_fornecedor_id)
 			WHERE conta_fornecedor_id IS NOT NULL;
 		CREATE INDEX IF NOT EXISTS idx_contas_pagar_fornecedor_loja_status_data
-			ON public.contas_pagar_fornecedores(barbearia_id, status, data_origem DESC);
+			ON public.contas_pagar_fornecedores(negocio_id, status, data_origem DESC);
 
 		INSERT INTO public.contas_pagar_fornecedores (
-			barbearia_id, barbeiro_id, agendamento_id, produto_id, origem_chave,
+			negocio_id, profissional_id, agendamento_id, produto_id, origem_chave,
 			fornecedor, descricao, valor, data_origem, status
 		)
 		SELECT
-			agendamento.barbearia_id,
-			agendamento.barbeiro_id,
+			agendamento.negocio_id,
+			agendamento.profissional_id,
 			agendamento.id,
 			item.produto_id,
 			CONCAT('agendamento:', agendamento.id, ':produto:', item.produto_id),
@@ -59,7 +59,7 @@ exports.up = async function (knex) {
 
 		CREATE OR REPLACE FUNCTION public.baixar_conta_fornecedor(
 			p_conta_id uuid,
-			p_barbearia_id uuid,
+			p_negocio_id uuid,
 			p_data_pagamento date
 		) RETURNS uuid AS $$
 		DECLARE
@@ -68,7 +68,7 @@ exports.up = async function (knex) {
 		BEGIN
 			SELECT * INTO conta
 			FROM public.contas_pagar_fornecedores
-			WHERE id = p_conta_id AND barbearia_id = p_barbearia_id
+			WHERE id = p_conta_id AND negocio_id = p_negocio_id
 			FOR UPDATE;
 
 			IF NOT FOUND THEN
@@ -84,9 +84,9 @@ exports.up = async function (knex) {
 			END IF;
 
 			INSERT INTO public.despesas (
-				barbearia_id, descricao, valor, data, conta_fornecedor_id
+				negocio_id, descricao, valor, data, conta_fornecedor_id
 			) VALUES (
-				conta.barbearia_id,
+				conta.negocio_id,
 				CONCAT('Fornecedor ', conta.fornecedor, ': ', conta.descricao),
 				conta.valor,
 				p_data_pagamento,
@@ -123,7 +123,7 @@ exports.down = async function (knex) {
 		DROP INDEX IF EXISTS public.idx_despesas_conta_fornecedor_unique;
 		ALTER TABLE public.despesas DROP COLUMN IF EXISTS conta_fornecedor_id;
 		DROP TABLE IF EXISTS public.contas_pagar_fornecedores;
-		DROP INDEX IF EXISTS public.idx_cliente_cortes_agendamento_unique;
-		ALTER TABLE public.cliente_cortes DROP COLUMN IF EXISTS agendamento_id;
+		DROP INDEX IF EXISTS public.idx_cliente_usos_agendamento_unique;
+		ALTER TABLE public.cliente_usos DROP COLUMN IF EXISTS agendamento_id;
 	`);
 };

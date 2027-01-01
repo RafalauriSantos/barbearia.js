@@ -1,6 +1,6 @@
 exports.up = async function (knex) {
 	await knex.raw(`
-		ALTER TABLE public.barbeiros
+		ALTER TABLE public.profissionais
 		ADD COLUMN IF NOT EXISTS foto_url text;
 	`);
 };

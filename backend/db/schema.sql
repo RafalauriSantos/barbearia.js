@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS public.password_reset_codes (
     criado_em timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE IF NOT EXISTS public.barbearias (
+CREATE TABLE IF NOT EXISTS public.negocios (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     usuario_dono_id uuid NOT NULL REFERENCES public.usuarios (id) ON DELETE CASCADE,
     nome varchar NOT NULL,
@@ -54,18 +54,19 @@ CREATE TABLE IF NOT EXISTS public.barbearias (
         intervalo_agenda_min >= 5
         AND intervalo_agenda_min <= 240
     ),
+    termos jsonb NOT NULL DEFAULT '{}',
     criado_em timestamptz NOT NULL DEFAULT now(),
     atualizado_em timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE IF NOT EXISTS public.barbeiros (
+CREATE TABLE IF NOT EXISTS public.profissionais (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
-    barbearia_id uuid NOT NULL REFERENCES public.barbearias (id) ON DELETE CASCADE,
+    negocio_id uuid NOT NULL REFERENCES public.negocios (id) ON DELETE CASCADE,
     usuario_id uuid REFERENCES public.usuarios (id) ON DELETE SET NULL,
     email varchar,
     nome varchar NOT NULL,
     foto_url text,
-    cargo varchar NOT NULL DEFAULT 'barbeiro',
+    cargo varchar NOT NULL DEFAULT 'profissional',
     comissao_percent numeric(5, 2) NOT NULL DEFAULT 50.00 CHECK (
         comissao_percent >= 0
         AND comissao_percent <= 100
@@ -77,7 +78,7 @@ CREATE TABLE IF NOT EXISTS public.barbeiros (
 
 CREATE TABLE IF NOT EXISTS public.servicos (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
-    barbearia_id uuid NOT NULL REFERENCES public.barbearias (id) ON DELETE CASCADE,
+    negocio_id uuid NOT NULL REFERENCES public.negocios (id) ON DELETE CASCADE,
     nome varchar NOT NULL,
     preco numeric(10, 2) NOT NULL DEFAULT 0 CHECK (preco >= 0),
     tipo_compra varchar NOT NULL DEFAULT 'avista' CHECK (tipo_compra IN ('avista', 'consignado')),
@@ -94,7 +95,7 @@ CREATE TABLE IF NOT EXISTS public.servicos (
 
 CREATE TABLE IF NOT EXISTS public.produtos (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
-    barbearia_id uuid NOT NULL REFERENCES public.barbearias (id) ON DELETE CASCADE,
+    negocio_id uuid NOT NULL REFERENCES public.negocios (id) ON DELETE CASCADE,
     nome varchar NOT NULL,
     preco numeric(10, 2) NOT NULL DEFAULT 0 CHECK (preco >= 0),
     tipo_compra varchar NOT NULL DEFAULT 'avista' CHECK (tipo_compra IN ('avista', 'consignado')),
@@ -112,7 +113,7 @@ CREATE TABLE IF NOT EXISTS public.produtos (
 
 CREATE TABLE IF NOT EXISTS public.despesas (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
-    barbearia_id uuid NOT NULL REFERENCES public.barbearias (id) ON DELETE CASCADE,
+    negocio_id uuid NOT NULL REFERENCES public.negocios (id) ON DELETE CASCADE,
     descricao varchar NOT NULL,
     valor numeric(10, 2) NOT NULL DEFAULT 0 CHECK (valor >= 0),
     data date NOT NULL,
@@ -122,22 +123,22 @@ CREATE TABLE IF NOT EXISTS public.despesas (
 
 CREATE TABLE IF NOT EXISTS public.clientes (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
-    barbearia_id uuid NOT NULL REFERENCES public.barbearias (id) ON DELETE CASCADE,
-    barbeiro_id uuid REFERENCES public.barbeiros (id) ON DELETE SET NULL,
+    negocio_id uuid NOT NULL REFERENCES public.negocios (id) ON DELETE CASCADE,
+    profissional_id uuid REFERENCES public.profissionais (id) ON DELETE SET NULL,
     nome varchar NOT NULL,
     telefone varchar,
     observacoes text,
     ativo boolean NOT NULL DEFAULT true,
     intervalo_dias integer NOT NULL DEFAULT 15 CHECK (intervalo_dias > 0),
-    pacote_total_cortes integer NOT NULL DEFAULT 4 CHECK (pacote_total_cortes >= 0),
+    pacote_total_usos integer NOT NULL DEFAULT 4 CHECK (pacote_total_usos >= 0),
     criado_em timestamptz NOT NULL DEFAULT now(),
     atualizado_em timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE IF NOT EXISTS public.cliente_cortes (
+CREATE TABLE IF NOT EXISTS public.cliente_usos (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     cliente_id uuid NOT NULL REFERENCES public.clientes (id) ON DELETE CASCADE,
-    barbearia_id uuid NOT NULL REFERENCES public.barbearias (id) ON DELETE CASCADE,
+    negocio_id uuid NOT NULL REFERENCES public.negocios (id) ON DELETE CASCADE,
     agendamento_id uuid,
     data date NOT NULL,
     pago boolean NOT NULL DEFAULT false,
@@ -148,8 +149,8 @@ CREATE TABLE IF NOT EXISTS public.cliente_cortes (
 
 CREATE TABLE IF NOT EXISTS public.lista_espera (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
-    barbearia_id uuid NOT NULL REFERENCES public.barbearias (id) ON DELETE CASCADE,
-    barbeiro_id uuid REFERENCES public.barbeiros (id) ON DELETE SET NULL,
+    negocio_id uuid NOT NULL REFERENCES public.negocios (id) ON DELETE CASCADE,
+    profissional_id uuid REFERENCES public.profissionais (id) ON DELETE SET NULL,
     nome varchar NOT NULL,
     telefone varchar,
     preferencia varchar,
@@ -177,8 +178,8 @@ CREATE TABLE IF NOT EXISTS public.formas_pagamento (
 
 CREATE TABLE IF NOT EXISTS public.agendamentos (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
-    barbearia_id uuid NOT NULL REFERENCES public.barbearias (id) ON DELETE CASCADE,
-    barbeiro_id uuid REFERENCES public.barbeiros (id) ON DELETE SET NULL,
+    negocio_id uuid NOT NULL REFERENCES public.negocios (id) ON DELETE CASCADE,
+    profissional_id uuid REFERENCES public.profissionais (id) ON DELETE SET NULL,
     cliente_id uuid REFERENCES public.clientes (id) ON DELETE SET NULL,
     cliente_nome varchar NOT NULL,
     data date NOT NULL,
@@ -207,13 +208,13 @@ CREATE TABLE IF NOT EXISTS public.agendamentos (
     observacoes text,
     criado_em timestamptz NOT NULL DEFAULT now(),
     atualizado_em timestamptz NOT NULL DEFAULT now(),
-    UNIQUE (barbeiro_id, data, hora)
+    UNIQUE (profissional_id, data, hora)
 );
 
 CREATE TABLE IF NOT EXISTS public.contas_receber (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
-    barbearia_id uuid NOT NULL REFERENCES public.barbearias (id) ON DELETE CASCADE,
-    barbeiro_id uuid REFERENCES public.barbeiros (id) ON DELETE SET NULL,
+    negocio_id uuid NOT NULL REFERENCES public.negocios (id) ON DELETE CASCADE,
+    profissional_id uuid REFERENCES public.profissionais (id) ON DELETE SET NULL,
     cliente_id uuid REFERENCES public.clientes (id) ON DELETE SET NULL,
     agendamento_id uuid REFERENCES public.agendamentos (id) ON DELETE CASCADE,
     nome_cliente varchar NOT NULL,
@@ -265,8 +266,8 @@ CREATE TABLE IF NOT EXISTS public.agendamento_produtos (
 
 CREATE TABLE IF NOT EXISTS public.contas_pagar_fornecedores (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
-    barbearia_id uuid NOT NULL REFERENCES public.barbearias (id) ON DELETE CASCADE,
-    barbeiro_id uuid REFERENCES public.barbeiros (id) ON DELETE SET NULL,
+    negocio_id uuid NOT NULL REFERENCES public.negocios (id) ON DELETE CASCADE,
+    profissional_id uuid REFERENCES public.profissionais (id) ON DELETE SET NULL,
     agendamento_id uuid REFERENCES public.agendamentos (id) ON DELETE SET NULL,
     produto_id uuid REFERENCES public.produtos (id) ON DELETE SET NULL,
     origem_chave varchar NOT NULL UNIQUE,
@@ -285,17 +286,17 @@ ALTER TABLE public.despesas ADD COLUMN IF NOT EXISTS conta_fornecedor_id uuid RE
 
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'cliente_cortes_agendamento_id_foreign') THEN
-    ALTER TABLE public.cliente_cortes
-      ADD CONSTRAINT cliente_cortes_agendamento_id_foreign
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'cliente_usos_agendamento_id_foreign') THEN
+    ALTER TABLE public.cliente_usos
+      ADD CONSTRAINT cliente_usos_agendamento_id_foreign
       FOREIGN KEY (agendamento_id) REFERENCES public.agendamentos(id) ON DELETE SET NULL;
   END IF;
 END $$;
 
-CREATE TABLE IF NOT EXISTS public.convites_barbeiros (
+CREATE TABLE IF NOT EXISTS public.convites_profissionais (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
-    barbearia_id uuid NOT NULL REFERENCES public.barbearias (id) ON DELETE CASCADE,
-    barbeiro_id uuid NOT NULL REFERENCES public.barbeiros (id) ON DELETE CASCADE,
+    negocio_id uuid NOT NULL REFERENCES public.negocios (id) ON DELETE CASCADE,
+    profissional_id uuid NOT NULL REFERENCES public.profissionais (id) ON DELETE CASCADE,
     email varchar NOT NULL,
     token_hash varchar NOT NULL UNIQUE,
     expira_em timestamptz NOT NULL,
@@ -308,7 +309,7 @@ CREATE TABLE IF NOT EXISTS public.convites_barbeiros (
 -- Preparada para evoluir o app para multiplos pagamentos/parciais sem quebrar agendamentos.
 CREATE TABLE IF NOT EXISTS public.pagamentos (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
-    barbearia_id uuid NOT NULL REFERENCES public.barbearias (id) ON DELETE CASCADE,
+    negocio_id uuid NOT NULL REFERENCES public.negocios (id) ON DELETE CASCADE,
     agendamento_id uuid REFERENCES public.agendamentos (id) ON DELETE SET NULL,
     forma_pagamento_id uuid REFERENCES public.formas_pagamento (id) ON DELETE SET NULL,
     valor numeric(10, 2) NOT NULL DEFAULT 0 CHECK (valor >= 0),
@@ -344,47 +345,47 @@ UPDATE
 SET
     nome = EXCLUDED.nome;
 
-CREATE INDEX IF NOT EXISTS idx_barbearias_usuario_dono ON public.barbearias (usuario_dono_id);
+CREATE INDEX IF NOT EXISTS idx_negocios_usuario_dono ON public.negocios (usuario_dono_id);
 
-CREATE INDEX IF NOT EXISTS idx_barbeiros_barbearia_ativo ON public.barbeiros (barbearia_id, ativo);
+CREATE INDEX IF NOT EXISTS idx_profissionais_negocio_ativo ON public.profissionais (negocio_id, ativo);
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_barbeiros_usuario_unique ON public.barbeiros (usuario_id)
+CREATE UNIQUE INDEX IF NOT EXISTS idx_profissionais_usuario_unique ON public.profissionais (usuario_id)
 WHERE
     usuario_id IS NOT NULL;
 
-CREATE INDEX IF NOT EXISTS idx_barbeiros_barbearia_usuario ON public.barbeiros (barbearia_id, usuario_id);
+CREATE INDEX IF NOT EXISTS idx_profissionais_negocio_usuario ON public.profissionais (negocio_id, usuario_id);
 
-CREATE INDEX IF NOT EXISTS idx_servicos_barbearia_ativo ON public.servicos (barbearia_id, ativo);
+CREATE INDEX IF NOT EXISTS idx_servicos_negocio_ativo ON public.servicos (negocio_id, ativo);
 
-CREATE INDEX IF NOT EXISTS idx_produtos_barbearia_ativo ON public.produtos (barbearia_id, ativo);
+CREATE INDEX IF NOT EXISTS idx_produtos_negocio_ativo ON public.produtos (negocio_id, ativo);
 
-CREATE INDEX IF NOT EXISTS idx_despesas_barbearia_data ON public.despesas (barbearia_id, data);
+CREATE INDEX IF NOT EXISTS idx_despesas_negocio_data ON public.despesas (negocio_id, data);
 
-CREATE INDEX IF NOT EXISTS idx_clientes_barbearia_ativo ON public.clientes (barbearia_id, ativo);
+CREATE INDEX IF NOT EXISTS idx_clientes_negocio_ativo ON public.clientes (negocio_id, ativo);
 
-CREATE INDEX IF NOT EXISTS idx_clientes_barbeiro_ativo ON public.clientes (barbeiro_id, ativo);
+CREATE INDEX IF NOT EXISTS idx_clientes_profissional_ativo ON public.clientes (profissional_id, ativo);
 
-CREATE INDEX IF NOT EXISTS idx_cliente_cortes_cliente_data ON public.cliente_cortes (cliente_id, data DESC);
+CREATE INDEX IF NOT EXISTS idx_cliente_usos_cliente_data ON public.cliente_usos (cliente_id, data DESC);
 
-CREATE INDEX IF NOT EXISTS idx_cliente_cortes_barbearia_data ON public.cliente_cortes (barbearia_id, data DESC);
+CREATE INDEX IF NOT EXISTS idx_cliente_usos_negocio_data ON public.cliente_usos (negocio_id, data DESC);
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_cliente_cortes_agendamento_unique ON public.cliente_cortes (agendamento_id)
+CREATE UNIQUE INDEX IF NOT EXISTS idx_cliente_usos_agendamento_unique ON public.cliente_usos (agendamento_id)
 WHERE agendamento_id IS NOT NULL;
 
-CREATE INDEX IF NOT EXISTS idx_lista_espera_barbearia_status ON public.lista_espera (barbearia_id, status);
+CREATE INDEX IF NOT EXISTS idx_lista_espera_negocio_status ON public.lista_espera (negocio_id, status);
 
-CREATE INDEX IF NOT EXISTS idx_lista_espera_barbeiro_status ON public.lista_espera (barbeiro_id, status);
+CREATE INDEX IF NOT EXISTS idx_lista_espera_profissional_status ON public.lista_espera (profissional_id, status);
 
-CREATE INDEX IF NOT EXISTS idx_agendamentos_barbearia_data ON public.agendamentos (barbearia_id, data);
+CREATE INDEX IF NOT EXISTS idx_agendamentos_negocio_data ON public.agendamentos (negocio_id, data);
 
-CREATE INDEX IF NOT EXISTS idx_agendamentos_barbeiro_data ON public.agendamentos (barbeiro_id, data);
+CREATE INDEX IF NOT EXISTS idx_agendamentos_profissional_data ON public.agendamentos (profissional_id, data);
 
 CREATE INDEX IF NOT EXISTS idx_agendamentos_cliente ON public.agendamentos (cliente_id);
 
-CREATE INDEX IF NOT EXISTS idx_agendamentos_pagamento_data ON public.agendamentos (barbearia_id, data_pagamento);
+CREATE INDEX IF NOT EXISTS idx_agendamentos_pagamento_data ON public.agendamentos (negocio_id, data_pagamento);
 
 CREATE INDEX IF NOT EXISTS idx_agendamentos_status_pagamento ON public.agendamentos (
-    barbearia_id,
+    negocio_id,
     status_pagamento
 );
 
@@ -392,7 +393,7 @@ CREATE INDEX IF NOT EXISTS idx_agendamento_servicos_agendamento ON public.agenda
 
 CREATE INDEX IF NOT EXISTS idx_agendamento_produtos_agendamento ON public.agendamento_produtos (agendamento_id);
 
-CREATE INDEX IF NOT EXISTS idx_convites_barbeiros_barbearia ON public.convites_barbeiros (barbearia_id, criado_em);
+CREATE INDEX IF NOT EXISTS idx_convites_profissionais_negocio ON public.convites_profissionais (negocio_id, criado_em);
 
 CREATE INDEX IF NOT EXISTS idx_email_verification_codes_user ON public.email_verification_codes (user_id, expira_em);
 
@@ -406,32 +407,32 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_password_reset_codes_active ON public.pass
 WHERE
     usado_em IS NULL;
 
-CREATE INDEX IF NOT EXISTS idx_convites_barbeiros_barbeiro_status ON public.convites_barbeiros (
-    barbeiro_id,
+CREATE INDEX IF NOT EXISTS idx_convites_profissionais_profissional_status ON public.convites_profissionais (
+    profissional_id,
     aceito_em,
     revogado_em,
     expira_em
 );
 
-CREATE INDEX IF NOT EXISTS idx_pagamentos_barbearia_criado ON public.pagamentos (barbearia_id, criado_em);
+CREATE INDEX IF NOT EXISTS idx_pagamentos_negocio_criado ON public.pagamentos (negocio_id, criado_em);
 
 CREATE INDEX IF NOT EXISTS idx_pagamentos_agendamento ON public.pagamentos (agendamento_id);
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_contas_receber_agendamento_unique ON public.contas_receber (agendamento_id);
 
 CREATE INDEX IF NOT EXISTS idx_contas_receber_loja_status_data ON public.contas_receber (
-    barbearia_id,
+    negocio_id,
     status,
     data_divida DESC
 );
 
-CREATE INDEX IF NOT EXISTS idx_contas_receber_barbeiro_status ON public.contas_receber (barbeiro_id, status);
+CREATE INDEX IF NOT EXISTS idx_contas_receber_profissional_status ON public.contas_receber (profissional_id, status);
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_despesas_conta_fornecedor_unique ON public.despesas (conta_fornecedor_id)
 WHERE conta_fornecedor_id IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_contas_pagar_fornecedor_loja_status_data ON public.contas_pagar_fornecedores (
-    barbearia_id,
+    negocio_id,
     status,
     data_origem DESC
 );
@@ -446,7 +447,7 @@ $$ LANGUAGE plpgsql;
 
 CREATE OR REPLACE FUNCTION public.baixar_conta_fornecedor(
     p_conta_id uuid,
-    p_barbearia_id uuid,
+    p_negocio_id uuid,
     p_data_pagamento date
 ) RETURNS uuid AS $$
 DECLARE
@@ -455,7 +456,7 @@ DECLARE
 BEGIN
   SELECT * INTO conta
   FROM public.contas_pagar_fornecedores
-  WHERE id = p_conta_id AND barbearia_id = p_barbearia_id
+  WHERE id = p_conta_id AND negocio_id = p_negocio_id
   FOR UPDATE;
 
   IF NOT FOUND THEN RAISE EXCEPTION 'SUPPLIER_PAYABLE_NOT_FOUND'; END IF;
@@ -463,9 +464,9 @@ BEGIN
   IF conta.status <> 'aberto' THEN RAISE EXCEPTION 'SUPPLIER_PAYABLE_CLOSED'; END IF;
 
   INSERT INTO public.despesas (
-      barbearia_id, descricao, valor, data, conta_fornecedor_id
+      negocio_id, descricao, valor, data, conta_fornecedor_id
   ) VALUES (
-      conta.barbearia_id,
+      conta.negocio_id,
       CONCAT('Fornecedor ', conta.fornecedor, ': ', conta.descricao),
       conta.valor,
       p_data_pagamento,
@@ -488,15 +489,15 @@ BEGIN
     FOR EACH ROW EXECUTE FUNCTION public.set_atualizado_em();
   END IF;
 
-  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_barbearias_atualizado_em') THEN
-    CREATE TRIGGER trg_barbearias_atualizado_em
-    BEFORE UPDATE ON public.barbearias
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_negocios_atualizado_em') THEN
+    CREATE TRIGGER trg_negocios_atualizado_em
+    BEFORE UPDATE ON public.negocios
     FOR EACH ROW EXECUTE FUNCTION public.set_atualizado_em();
   END IF;
 
-  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_barbeiros_atualizado_em') THEN
-    CREATE TRIGGER trg_barbeiros_atualizado_em
-    BEFORE UPDATE ON public.barbeiros
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_profissionais_atualizado_em') THEN
+    CREATE TRIGGER trg_profissionais_atualizado_em
+    BEFORE UPDATE ON public.profissionais
     FOR EACH ROW EXECUTE FUNCTION public.set_atualizado_em();
   END IF;
 
@@ -577,7 +578,7 @@ BEGIN
   
   RETURN v_attempts;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 CREATE OR REPLACE FUNCTION public.incrementar_tentativas_codigo_recuperacao(p_id uuid)
 RETURNS int AS $$
@@ -591,6 +592,6 @@ BEGIN
   
   RETURN v_attempts;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 COMMIT;
