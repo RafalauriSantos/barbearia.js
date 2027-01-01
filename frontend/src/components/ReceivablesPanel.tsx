@@ -6,9 +6,9 @@ import {
 	addReceivable,
 	cancelReceivable,
 	formatCurrency,
-	getCachedBarbers,
+	getCachedProfissionais,
 	getCachedPaymentMethods,
-	loadBarbers,
+	loadProfissionais,
 	loadPaymentMethods,
 	loadReceivables,
 	receiveReceivable,
@@ -38,7 +38,7 @@ const emptyForm = {
 	debt_time: "",
 	due_date: "",
 	notes: "",
-	barbeiro_id: "",
+	profissional_id: "",
 };
 
 function Sheet({ eyebrow, title, onClose, children }: any) {
@@ -75,7 +75,7 @@ export function ReceivablesPanel({ status, startDate, endDate, onChanged }: Rece
 	const isAdmin = user?.role === "admin";
 	const [search, setSearch] = useState("");
 	const [rows, setRows] = useState<any[]>([]);
-	const [barbers, setBarbers] = useState<any[]>(getCachedBarbers() || []);
+	const [profissionais, setProfissionais] = useState<any[]>(getCachedProfissionais() || []);
 	const [paymentMethods, setPaymentMethods] = useState<any[]>(
 		getCachedPaymentMethods() || [],
 	);
@@ -102,14 +102,14 @@ export function ReceivablesPanel({ status, startDate, endDate, onChanged }: Rece
 		setIsLoading(true);
 		setErrorMessage("");
 		try {
-			const [receivableRows, methods, barberRows] = await Promise.all([
+			const [receivableRows, methods, profissionalRows] = await Promise.all([
 				loadReceivables(query, { force: true }),
 				loadPaymentMethods(),
-				isAdmin ? loadBarbers() : Promise.resolve([]),
+				isAdmin ? loadProfissionais() : Promise.resolve([]),
 			]);
 			setRows(receivableRows);
 			setPaymentMethods(methods);
-			if (isAdmin) setBarbers(barberRows);
+			if (isAdmin) setProfissionais(profissionalRows);
 		} catch (error: any) {
 			setErrorMessage(error.message || "Falha ao carregar cobrancas.");
 		} finally {
@@ -129,7 +129,7 @@ export function ReceivablesPanel({ status, startDate, endDate, onChanged }: Rece
 		setForm({
 			...emptyForm,
 			debt_date: todayKey(),
-			barbeiro_id: user?.barbeiro_id || "",
+			profissional_id: user?.profissional_id || "",
 		});
 	};
 
@@ -143,7 +143,7 @@ export function ReceivablesPanel({ status, startDate, endDate, onChanged }: Rece
 			debt_time: row.debt_time || "",
 			due_date: row.due_date || "",
 			notes: row.notes || "",
-			barbeiro_id: row.barbeiro_id || "",
+			profissional_id: row.profissional_id || "",
 		});
 	};
 
@@ -161,7 +161,7 @@ export function ReceivablesPanel({ status, startDate, endDate, onChanged }: Rece
 				value: Number(String(form.value).replace(",", ".")),
 				due_date: form.due_date || null,
 				debt_time: form.debt_time || null,
-				...(isAdmin && form.barbeiro_id ? { barbeiro_id: form.barbeiro_id } : {}),
+				...(isAdmin && form.profissional_id ? { profissional_id: form.profissional_id } : {}),
 			};
 			if (editing?.id) await saveReceivable(editing.id, payload);
 			else await addReceivable(payload);
@@ -279,7 +279,7 @@ export function ReceivablesPanel({ status, startDate, endDate, onChanged }: Rece
 						{row.notes && <p className="mt-3 rounded-md bg-background-deep px-3 py-2 font-client text-sm text-foreground-faint">{row.notes}</p>}
 						<p className="mt-2 font-mono-ui text-[9px] uppercase text-foreground-faint">
 							{row.origin === "appointment" ? "Agenda" : "Manual"}
-							{row.barber_name ? ` · ${row.barber_name}` : ""}
+							{row.profissional_name ? ` · ${row.profissional_name}` : ""}
 							{row.payment_method_name ? ` · ${row.payment_method_name}` : ""}
 						</p>
 						{row.status === "aberto" && (
@@ -304,7 +304,7 @@ export function ReceivablesPanel({ status, startDate, endDate, onChanged }: Rece
 						</div>
 						<Field label="Horário"><input type="time" value={form.debt_time} onChange={(e) => setForm((current) => ({ ...current, debt_time: e.target.value }))} className={inputClass} /></Field>
 						<Field label="Vencimento"><input type="date" value={form.due_date} onChange={(e) => setForm((current) => ({ ...current, due_date: e.target.value }))} className={inputClass} /></Field>
-						{isAdmin && <Field label="Barbeiro"><select required value={form.barbeiro_id} onChange={(e) => setForm((current) => ({ ...current, barbeiro_id: e.target.value }))} className={inputClass}><option value="">Selecione</option>{barbers.map((barber) => <option key={barber.id} value={barber.id}>{barber.name}</option>)}</select></Field>}
+						{isAdmin && <Field label="Barbeiro"><select required value={form.profissional_id} onChange={(e) => setForm((current) => ({ ...current, profissional_id: e.target.value }))} className={inputClass}><option value="">Selecione</option>{profissionais.map((profissional) => <option key={profissional.id} value={profissional.id}>{profissional.name}</option>)}</select></Field>}
 						<Field label="Observações"><textarea rows={3} value={form.notes} onChange={(e) => setForm((current) => ({ ...current, notes: e.target.value }))} className={inputClass} /></Field>
 						<button type="submit" disabled={isSaving} className="w-full rounded-md bg-foreground py-3 font-mono-ui text-sm text-primary-foreground disabled:opacity-60">{isSaving ? "Salvando..." : "Salvar dívida"}</button>
 					</form>

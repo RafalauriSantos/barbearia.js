@@ -30,8 +30,8 @@ async function attachRequests(testInfo, requests) {
 }
 
 async function seedDay(world) {
-	const { methods, ownerBarber } = world;
-	const base = { barbeiro_id: ownerBarber.id, day_key: today() };
+	const { methods, ownerProfissional } = world;
+	const base = { profissional_id: ownerProfissional.id, day_key: today() };
 	await world.addAppointment({ ...base, client_name: "Paulo Pago", time_slot: "09:00", value: 40, status: "paid", payment_method_id: methods.pix.id, payment_date: today() });
 	await world.addAppointment({ ...base, client_name: "Marcos Fiado", time_slot: "10:00", value: 30, status: "fiado", prazo_date: dayKey(7) });
 	await world.addAppointment({ ...base, client_name: "Joao Pendente", time_slot: "11:00", value: 50 });
@@ -65,7 +65,7 @@ test("1. abre na agenda do dia de hoje, com o caixa do dia", async ({ page }, te
 
 	// Abre na agenda do próprio barbeiro: a lista é pedida filtrada por ele e nada é gravado.
 	const own = requests.gets("/agendamentos").find((r) => r.query.includes(`data=${today()}`));
-	expect(own.query).toContain(`barbeiro_id=${world.ownerBarber.id}`);
+	expect(own.query).toContain(`profissional_id=${world.ownerProfissional.id}`);
 	expect(requests.writes()).toEqual([]);
 	await attachRequests(testInfo, requests);
 });
@@ -73,7 +73,7 @@ test("1. abre na agenda do dia de hoje, com o caixa do dia", async ({ page }, te
 test("2. dia anterior e próximo mudam a lista e a data; voltar mostra hoje", async ({ page }, testInfo) => {
 	const world = await newWorld();
 	await seedDay(world);
-	const base = { barbeiro_id: world.ownerBarber.id };
+	const base = { profissional_id: world.ownerProfissional.id };
 	await world.addAppointment({ ...base, client_name: "Ontem Pago", day_key: dayKey(-1), time_slot: "14:00", value: 20, status: "paid", payment_method_id: world.methods.pix.id, payment_date: dayKey(-1) });
 	await world.addAppointment({ ...base, client_name: "Amanha Um", day_key: dayKey(1), time_slot: "15:00", value: 20 });
 	await world.addAppointment({ ...base, client_name: "Amanha Dois", day_key: dayKey(1), time_slot: "16:00", value: 25 });
@@ -113,9 +113,9 @@ test("2. dia anterior e próximo mudam a lista e a data; voltar mostra hoje", as
 
 test("3. admin vê só os outros barbeiros; não admin e admin sozinho não veem a fileira", async ({ page, browser }, testInfo) => {
 	const world = await newWorld({ others: ["Ana Silva", "Bruno Costa"], withStaff: true });
-	const [ana, bruno] = world.barbers;
+	const [ana, bruno] = world.profissionais;
 	await seedDay(world);
-	await world.addAppointment({ barbeiro_id: ana.id, client_name: "Ana Cliente", day_key: today(), time_slot: "08:00", value: 100, status: "paid", payment_method_id: world.methods.dinheiro.id, payment_date: today() });
+	await world.addAppointment({ profissional_id: ana.id, client_name: "Ana Cliente", day_key: today(), time_slot: "08:00", value: 100, status: "paid", payment_method_id: world.methods.dinheiro.id, payment_date: today() });
 	const requests = recordRequests(page);
 	await openWithSession(page, world.session);
 	const header = page.locator("header");
@@ -146,8 +146,8 @@ test("3. admin vê só os outros barbeiros; não admin e admin sozinho não veem
 	await expect(header.getByRole("button", { name: "minha agenda" })).toHaveCount(0);
 
 	const filters = requests.gets("/agendamentos").map((r) => r.query);
-	expect(filters.some((q) => q.includes(`barbeiro_id=${ana.id}`))).toBe(true);
-	expect(filters.some((q) => q.includes(`barbeiro_id=${bruno.id}`))).toBe(true);
+	expect(filters.some((q) => q.includes(`profissional_id=${ana.id}`))).toBe(true);
+	expect(filters.some((q) => q.includes(`profissional_id=${bruno.id}`))).toBe(true);
 	expect(requests.writes()).toEqual([]);
 	await attachRequests(testInfo, requests);
 
@@ -171,7 +171,7 @@ test("3. admin vê só os outros barbeiros; não admin e admin sozinho não veem
 
 test("4. arrastar para a direita abre a folha de recebimento e confirma o pagamento", async ({ page }, testInfo) => {
 	const world = await newWorld();
-	const base = { barbeiro_id: world.ownerBarber.id, day_key: today() };
+	const base = { profissional_id: world.ownerProfissional.id, day_key: today() };
 	const target = await world.addAppointment({ ...base, client_name: "Cartao Cliente", time_slot: "12:00", value: 100 });
 	await world.addAppointment({ ...base, client_name: "Dinheiro Pago", time_slot: "13:00", value: 60, status: "paid", payment_method_id: world.methods.dinheiro.id, payment_date: today() });
 	const requests = recordRequests(page);
@@ -228,7 +228,7 @@ test("4. arrastar para a direita abre a folha de recebimento e confirma o pagame
 
 test("5. arrastar para a esquerda marca fiado; se a API falha, reverte e oferece tentar de novo", async ({ page }, testInfo) => {
 	const world = await newWorld();
-	const base = { barbeiro_id: world.ownerBarber.id, day_key: today() };
+	const base = { profissional_id: world.ownerProfissional.id, day_key: today() };
 	const ok = await world.addAppointment({ ...base, client_name: "Fiado Alvo", time_slot: "10:00", value: 70 });
 	const fail = await world.addAppointment({ ...base, client_name: "Falha Alvo", time_slot: "11:00", value: 45 });
 	const requests = recordRequests(page);
@@ -264,7 +264,7 @@ test("5. arrastar para a esquerda marca fiado; se a API falha, reverte e oferece
 
 test("6. toque simples (sequência do Android) expande a linha e abre os itens sem fechar sozinho", async ({ page }, testInfo) => {
 	const world = await newWorld();
-	await world.addAppointment({ barbeiro_id: world.ownerBarber.id, day_key: today(), client_name: "Toque Cliente", time_slot: "12:00", value: 35 });
+	await world.addAppointment({ profissional_id: world.ownerProfissional.id, day_key: today(), client_name: "Toque Cliente", time_slot: "12:00", value: 35 });
 	const requests = recordRequests(page);
 	await openWithSession(page, world.session);
 	const line = row(page, "Toque Cliente");
@@ -290,7 +290,7 @@ test("7. painel de itens: adiciona, muda quantidade, remove, usa o total, salva 
 	await world.addService("Corte", 40);
 	await world.addService("Barba", 30);
 	await world.addProduct("Pomada", 25);
-	const base = { barbeiro_id: world.ownerBarber.id, day_key: today() };
+	const base = { profissional_id: world.ownerProfissional.id, day_key: today() };
 	const auto = await world.addAppointment({ ...base, client_name: "Itens Cliente", time_slot: "13:00" });
 	const manual = await world.addAppointment({ ...base, client_name: "Valor Manual", time_slot: "14:00", value: 50 });
 	const requests = recordRequests(page);
@@ -375,7 +375,7 @@ test("7. painel de itens: adiciona, muda quantidade, remove, usa o total, salva 
 
 test("8. + Cliente cria na ordem do horário; admin sem agenda é avisado; abre os detalhes", async ({ page, browser }, testInfo) => {
 	const world = await newWorld();
-	const base = { barbeiro_id: world.ownerBarber.id, day_key: today() };
+	const base = { profissional_id: world.ownerProfissional.id, day_key: today() };
 	await world.addAppointment({ ...base, client_name: "Cedo Cliente", time_slot: "09:00", value: 20 });
 	const late = await world.addAppointment({ ...base, client_name: "Tarde Cliente", time_slot: "11:00", value: 30 });
 	const requests = recordRequests(page);
@@ -397,7 +397,7 @@ test("8. + Cliente cria na ordem do horário; admin sem agenda é avisado; abre 
 		client_name: "Novo Cliente",
 		time_slot: "10:00",
 		day_key: today(),
-		barbeiro_id: world.ownerBarber.id,
+		profissional_id: world.ownerProfissional.id,
 		status: "normal",
 		services: [],
 		products: [],
@@ -435,7 +435,7 @@ test("9. recarregar mostra a agenda do cache e depois a atualizada; trocar de us
 	const world = await newWorld();
 	await seedDay(world);
 	const other = await newWorld({ others: [] });
-	await other.addAppointment({ barbeiro_id: other.ownerBarber.id, day_key: today(), client_name: "Outro Usuario", time_slot: "09:30", value: 10 });
+	await other.addAppointment({ profissional_id: other.ownerProfissional.id, day_key: today(), client_name: "Outro Usuario", time_slot: "09:30", value: 10 });
 	const requests = recordRequests(page);
 	// Só observa o DOM: anota se a tela vazia apareceu e a primeira lista pintada.
 	await page.addInitScript(() => {
@@ -454,7 +454,7 @@ test("9. recarregar mostra a agenda do cache e depois a atualizada; trocar de us
 
 	// Muda no servidor por trás da tela e recarrega a página. Comportamento de hoje: a primeira pintura e a primeira
 	// carga usam o cache salvo (sem tela vazia e sem novo pedido da lista); o dado novo só entra numa carga forçada.
-	await world.addAppointment({ barbeiro_id: world.ownerBarber.id, day_key: today(), client_name: "Chegou Depois", time_slot: "15:00", value: 15 });
+	await world.addAppointment({ profissional_id: world.ownerProfissional.id, day_key: today(), client_name: "Chegou Depois", time_slot: "15:00", value: 15 });
 	const before = requests.gets("/agendamentos").length;
 	await page.reload();
 	await expect.poll(() => rowNames(page)).toEqual(["Paulo Pago", "Marcos Fiado", "Joao Pendente"]);

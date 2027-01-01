@@ -3,6 +3,7 @@ import * as Sentry from "@sentry/react";
 import App from "./App";
 import "./index.css";
 import { initializeTheme } from "@/lib/theme";
+import { removeLegacyV1Storage } from "@/lib/auth";
 
 const sentryDsn = import.meta.env.VITE_SENTRY_DSN;
 
@@ -40,5 +41,6 @@ window.addEventListener("orientationchange", () => {
 });
 
 // Ponto de entrada da aplicacao React.
+removeLegacyV1Storage();
 initializeTheme();
 createRoot(document.getElementById("root")!).render(<App />);

@@ -4,15 +4,15 @@ function normalizeNumber(value: any): number {
 	return Number(value || 0);
 }
 
-export interface BarberSummary {
-	barbeiro_id: string;
+export interface ProfissionalSummary {
+	profissional_id: string;
 	nome: string;
 	total_pago: number;
 	total_taxas: number;
 	total_liquido: number;
 	comissao_percent: number;
-	parte_barbeiro: number;
-	parte_barbearia: number;
+	parte_profissional: number;
+	parte_negocio: number;
 	quantidade_atendimentos: number;
 }
 
@@ -36,8 +36,8 @@ export interface ProductFinancialRow {
 	total_custo: number;
 	total_lucro: number;
 	fornecedor_pagar: number;
-	comissao_barbeiro: number;
-	lucro_barbearia: number;
+	comissao_profissional: number;
+	lucro_negocio: number;
 }
 
 export interface SupplierFinancialRow {
@@ -55,36 +55,36 @@ export interface ProductSummary {
 	total_custo: number;
 	total_lucro: number;
 	total_fornecedor_pagar: number;
-	total_comissao_barbeiros: number;
-	total_lucro_barbearia: number;
+	total_comissao_profissionais: number;
+	total_lucro_negocio: number;
 	resumo_por_produto: ProductFinancialRow[];
 	resumo_por_fornecedor: SupplierFinancialRow[];
 }
 
 export interface FinancialSummaryResult {
-	type: "admin" | "barbeiro";
+	type: "admin" | "profissional";
 	total_pago_geral?: number;
 	total_taxas?: number;
 	total_liquido?: number;
-	total_barbearia?: number;
-	total_barbeiros?: number;
+	total_negocio?: number;
+	total_profissionais?: number;
 	quantidade_atendimentos_pagos?: number;
-	resumo_por_barbeiro?: BarberSummary[];
+	resumo_por_profissional?: ProfissionalSummary[];
 	resumo_por_forma_pagamento: PaymentMethodSummary[];
 	resumo_produtos: ProductSummary;
 	[key: string]: any;
 }
 
-function normalizeBarberSummary(raw: any): BarberSummary {
+function normalizeProfissionalSummary(raw: any): ProfissionalSummary {
 	return {
-		barbeiro_id: raw.barbeiro_id,
+		profissional_id: raw.profissional_id,
 		nome: raw.nome || raw.name || "",
 		total_pago: normalizeNumber(raw.total_pago),
 		total_taxas: normalizeNumber(raw.total_taxas),
 		total_liquido: normalizeNumber(raw.total_liquido || raw.total_pago),
 		comissao_percent: normalizeNumber(raw.comissao_percent),
-		parte_barbeiro: normalizeNumber(raw.parte_barbeiro),
-		parte_barbearia: normalizeNumber(raw.parte_barbearia),
+		parte_profissional: normalizeNumber(raw.parte_profissional),
+		parte_negocio: normalizeNumber(raw.parte_negocio),
 		quantidade_atendimentos: Number(raw.quantidade_atendimentos || 0),
 	};
 }
@@ -112,8 +112,8 @@ function normalizeProductFinancialRow(raw: any): ProductFinancialRow {
 		total_custo: normalizeNumber(raw.total_custo),
 		total_lucro: normalizeNumber(raw.total_lucro),
 		fornecedor_pagar: normalizeNumber(raw.fornecedor_pagar),
-		comissao_barbeiro: normalizeNumber(raw.comissao_barbeiro),
-		lucro_barbearia: normalizeNumber(raw.lucro_barbearia),
+		comissao_profissional: normalizeNumber(raw.comissao_profissional),
+		lucro_negocio: normalizeNumber(raw.lucro_negocio),
 	};
 }
 
@@ -135,10 +135,10 @@ function normalizeProductSummary(raw: any = {}): ProductSummary {
 		total_custo: normalizeNumber(raw.total_custo),
 		total_lucro: normalizeNumber(raw.total_lucro),
 		total_fornecedor_pagar: normalizeNumber(raw.total_fornecedor_pagar),
-		total_comissao_barbeiros: normalizeNumber(
-			raw.total_comissao_barbeiros,
+		total_comissao_profissionais: normalizeNumber(
+			raw.total_comissao_profissionais,
 		),
-		total_lucro_barbearia: normalizeNumber(raw.total_lucro_barbearia),
+		total_lucro_negocio: normalizeNumber(raw.total_lucro_negocio),
 		resumo_por_produto: Array.isArray(raw.resumo_por_produto) ?
 			raw.resumo_por_produto.map(normalizeProductFinancialRow)
 		:	[],
@@ -154,7 +154,7 @@ export function normalizeFinancialSummary(raw: any): FinancialSummaryResult {
 	:	[];
 	const productSummary = normalizeProductSummary(raw.resumo_produtos);
 
-	if (Array.isArray(raw.resumo_por_barbeiro)) {
+	if (Array.isArray(raw.resumo_por_profissional)) {
 		return {
 			type: "admin",
 			total_pago_geral: normalizeNumber(raw.total_pago_geral),
@@ -162,20 +162,20 @@ export function normalizeFinancialSummary(raw: any): FinancialSummaryResult {
 			total_liquido: normalizeNumber(
 				raw.total_liquido || raw.total_pago_geral,
 			),
-			total_barbearia: normalizeNumber(raw.total_barbearia),
-			total_barbeiros: normalizeNumber(raw.total_barbeiros),
+			total_negocio: normalizeNumber(raw.total_negocio),
+			total_profissionais: normalizeNumber(raw.total_profissionais),
 			quantidade_atendimentos_pagos: Number(
 				raw.quantidade_atendimentos_pagos || 0,
 			),
-			resumo_por_barbeiro: raw.resumo_por_barbeiro.map(normalizeBarberSummary),
+			resumo_por_profissional: raw.resumo_por_profissional.map(normalizeProfissionalSummary),
 			resumo_por_forma_pagamento: paymentMethods,
 			resumo_produtos: productSummary,
 		};
 	}
 
 	return {
-		type: "barbeiro",
-		...normalizeBarberSummary(raw),
+		type: "profissional",
+		...normalizeProfissionalSummary(raw),
 		resumo_por_forma_pagamento: paymentMethods,
 		resumo_produtos: productSummary,
 	};

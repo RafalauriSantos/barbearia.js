@@ -82,3 +82,15 @@ export function clearSessionTokens(): void {
 	storage.removeItem(LEGACY_ACCESS_TOKEN_KEY);
 	storage.removeItem(LEGACY_REFRESH_TOKEN_KEY);
 }
+
+// Formato antigo (barbearia_id/barbeiro_id): descarta usuário, cache e fila offline _v1; os tokens ficam e o usuário volta de /auth/me.
+const LEGACY_V1_KEYS = [
+	"gestor_barbearia_auth_user_v1",
+	"gestor_barbearia_data_cache_v1",
+	"gestor_barbearia_offline_appointment_queue_v1",
+];
+
+export function removeLegacyV1Storage(): void {
+	const storage = getStorage();
+	LEGACY_V1_KEYS.forEach((key) => storage?.removeItem(key));
+}

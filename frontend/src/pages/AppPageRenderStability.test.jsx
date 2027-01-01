@@ -11,7 +11,7 @@ const storeMock = vi.hoisted(() => ({
 	formatDateDisplay: vi.fn(),
 	formatDayKey: vi.fn(),
 	getCachedAppointmentsForDay: vi.fn(),
-	getCachedBarbers: vi.fn(),
+	getCachedProfissionais: vi.fn(),
 	getCachedDaySummaryFromAppointments: vi.fn(),
 	getCachedPaymentMethods: vi.fn(),
 	getCachedProducts: vi.fn(),
@@ -22,7 +22,7 @@ const storeMock = vi.hoisted(() => ({
 	isToday: vi.fn(),
 	loadProducts: vi.fn(),
 	loadServices: vi.fn(),
-	loadBarbers: vi.fn(),
+	loadProfissionais: vi.fn(),
 	loadPaymentMethods: vi.fn(),
 	loadProfile: vi.fn(),
 	updateAppointment: vi.fn(),
@@ -40,7 +40,7 @@ vi.mock("@/context/AuthContext", () => ({
 		user: {
 			id: "user-owner",
 			role: "admin",
-			barbeiro_id: "barber-owner",
+			profissional_id: "profissional-owner",
 			nome: "Rafael",
 			email: "rafael@example.com",
 		},
@@ -96,10 +96,10 @@ describe("AppPage render stability", () => {
 			makeSummary(appointments),
 		);
 		storeMock.getCachedProfile.mockReturnValue({
-			shopName: "Perfil inicial",
-			barberName: "Rafael",
+			nomeNegocio: "Perfil inicial",
+			nomeProfissional: "Rafael",
 		});
-		storeMock.getCachedBarbers.mockReturnValue([]);
+		storeMock.getCachedProfissionais.mockReturnValue([]);
 		storeMock.getCachedServices.mockReturnValue([]);
 		storeMock.getCachedProducts.mockReturnValue([]);
 		storeMock.getCachedPaymentMethods.mockReturnValue([]);
@@ -107,7 +107,7 @@ describe("AppPage render stability", () => {
 		storeMock.getDaySummaryFromAppointments.mockImplementation(
 			async (_dayKey, list) => makeSummary(list),
 		);
-		storeMock.loadBarbers.mockResolvedValue([]);
+		storeMock.loadProfissionais.mockResolvedValue([]);
 		storeMock.loadProducts.mockResolvedValue([]);
 		storeMock.loadServices.mockResolvedValue([]);
 		storeMock.loadPaymentMethods.mockResolvedValue([]);
@@ -130,8 +130,8 @@ describe("AppPage render stability", () => {
 			appointmentsListRenders.at(-1).onStatusChange;
 
 		profileRequest.resolve({
-			shopName: "Perfil atualizado",
-			barberName: "Rafael",
+			nomeNegocio: "Perfil atualizado",
+			nomeProfissional: "Rafael",
 		});
 
 		expect(await screen.findByText("Perfil atualizado")).toBeTruthy();

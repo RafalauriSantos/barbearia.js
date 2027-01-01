@@ -19,10 +19,10 @@ import {
 } from "@/components/ScreenPrimitives";
 import {
 	addFixedClient,
-	addFixedClientCut,
+	addFixedClientUso,
 	addWaitlistEntry,
 	deleteFixedClient,
-	deleteFixedClientCut,
+	deleteFixedClientUso,
 	deleteWaitlistEntry,
 	formatCurrency,
 	formatDayKey,
@@ -33,7 +33,7 @@ import {
 	loadPaymentMethods,
 	loadWaitlist,
 	saveFixedClient,
-	saveFixedClientCut,
+	saveFixedClientUso,
 	saveWaitlistEntry,
 } from "@/lib/store";
 import {
@@ -51,7 +51,7 @@ const emptyClientForm = {
 	notes: "",
 };
 
-const emptyCutForm = {
+const emptyUsoForm = {
 	date: formatDayKey(new Date()),
 	time: "09:00",
 	value: "",
@@ -107,10 +107,10 @@ function TextArea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
 
 function FixedClientCard({
 	client,
-	onAddCut,
+	onAddUso,
 	onEdit,
-	onReceiveCut,
-	onDeleteCut,
+	onReceiveUso,
+	onDeleteUso,
 	onRemoveClient,
 	onSchedule,
 	isSubmitting,
@@ -136,15 +136,15 @@ function FixedClientCard({
 							: `A cada ${client.interval_days} dias`
 						}{client.preferred_time ? ` às ${client.preferred_time}` : ""}
 					</p>
-					{client.barber_name && (
+					{client.profissional_name && (
 						<p className="mt-1 truncate font-client text-[10px] font-semibold text-paid">
-							{client.barber_name}
+							{client.profissional_name}
 						</p>
 					)}
 				</div>
 				<button
 					type="button"
-					onClick={() => onAddCut(client)}
+					onClick={() => onAddUso(client)}
 					disabled={isSubmitting}
 					className="shrink-0 rounded-md bg-foreground px-4 py-2 min-h-11 flex items-center justify-center font-client text-xs font-bold text-primary-foreground disabled:opacity-60">
 					Corte
@@ -211,7 +211,7 @@ function FixedClientCard({
 							<div className="flex shrink-0 gap-1">
 								<button
 									type="button"
-									onClick={() => onReceiveCut(client, cut)}
+									onClick={() => onReceiveUso(client, cut)}
 									disabled={isSubmitting || cut.paid}
 									className={`rounded-md border px-2 py-2 font-mono-ui text-[9px] ${
 										cut.paid ?
@@ -222,7 +222,7 @@ function FixedClientCard({
 								</button>
 								<button
 									type="button"
-									onClick={() => onDeleteCut(client, cut)}
+									onClick={() => onDeleteUso(client, cut)}
 									disabled={isSubmitting}
 									className="rounded-md border border-overdue/30 px-2 py-2 font-mono-ui text-[9px] text-overdue">
 									Excluir
@@ -273,12 +273,12 @@ export default function ClientsPage() {
 	const [errorMessage, setErrorMessage] = useState("");
 	const [formError, setFormError] = useState("");
 	const [clientForm, setClientForm] = useState(emptyClientForm);
-	const [cutForm, setCutForm] = useState(emptyCutForm);
+	const [usoForm, setUsoForm] = useState(emptyUsoForm);
 	const [paymentMethods, setPaymentMethods] = useState<any[]>(cachedPaymentMethods || []);
 	const [waitForm, setWaitForm] = useState(emptyWaitForm);
 	const [editingClientId, setEditingClientId] = useState<string | null>(null);
-	const [cutClient, setCutClient] = useState<any>(null);
-	const [editingCutId, setEditingCutId] = useState<string | null>(null);
+	const [usoClient, setUsoClient] = useState<any>(null);
+	const [editingUsoId, setEditingUsoId] = useState<string | null>(null);
 	const [scheduleClient, setScheduleClient] = useState<any>(null);
 	const [showClientSheet, setShowClientSheet] = useState(false);
 	const [showWaitSheet, setShowWaitSheet] = useState(false);
@@ -329,12 +329,12 @@ export default function ClientsPage() {
 	const closeSheets = useCallback(() => {
 		setShowClientSheet(false);
 		setShowWaitSheet(false);
-		setCutClient(null);
-		setEditingCutId(null);
+		setUsoClient(null);
+		setEditingUsoId(null);
 		setScheduleClient(null);
 		setEditingClientId(null);
 		setClientForm(emptyClientForm);
-		setCutForm(emptyCutForm);
+		setUsoForm(emptyUsoForm);
 		setWaitForm(emptyWaitForm);
 		setFormError("");
 	}, []);
@@ -365,18 +365,18 @@ export default function ClientsPage() {
 		setFormError("");
 	};
 
-	const openCutSheet = (client: any) => {
+	const openUsoSheet = (client: any) => {
 		const today = formatDayKey(new Date());
-		setCutClient(client);
-		setEditingCutId(null);
-		setCutForm({ ...emptyCutForm, date: today, payment_date: today });
+		setUsoClient(client);
+		setEditingUsoId(null);
+		setUsoForm({ ...emptyUsoForm, date: today, payment_date: today });
 		setFormError("");
 	};
 
-	const openCutPayment = (client: any, cut: any) => {
-		setCutClient(client);
-		setEditingCutId(cut.id);
-		setCutForm({
+	const openUsoPayment = (client: any, cut: any) => {
+		setUsoClient(client);
+		setEditingUsoId(cut.id);
+		setUsoForm({
 			date: cut.date,
 			time: cut.time || "09:00",
 			value: String(cut.value || ""),
@@ -436,16 +436,16 @@ export default function ClientsPage() {
 		}
 	};
 
-	const handleCutSubmit = async (event: React.FormEvent) => {
+	const handleUsoSubmit = async (event: React.FormEvent) => {
 		event.preventDefault();
-		if (isSubmitting || !cutClient) return;
+		if (isSubmitting || !usoClient) return;
 
 		const validationMessage =
-			validateRequiredText(cutForm.date, "Data", {
+			validateRequiredText(usoForm.date, "Data", {
 				minLength: 10,
 				maxLength: 10,
 			}) ||
-			validateMoney(cutForm.value || "0", "Valor", {
+			validateMoney(usoForm.value || "0", "Valor", {
 				min: 0,
 				max: 99999.99,
 			});
@@ -453,11 +453,11 @@ export default function ClientsPage() {
 			setFormError(validationMessage);
 			return;
 		}
-		if (cutForm.status === "paid" && !cutForm.payment_method_id) {
+		if (usoForm.status === "paid" && !usoForm.payment_method_id) {
 			setFormError("Informe a forma de pagamento.");
 			return;
 		}
-		if (cutForm.status === "fiado" && !cutForm.due_date) {
+		if (usoForm.status === "fiado" && !usoForm.due_date) {
 			setFormError("Informe a data para cobrar o fiado.");
 			return;
 		}
@@ -467,21 +467,21 @@ export default function ClientsPage() {
 		setFormError("");
 		try {
 			const payload = {
-				date: cutForm.date,
-				time: cutForm.time,
-				value: parseMoneyInput(cutForm.value || "0"),
-				status: cutForm.status,
+				date: usoForm.date,
+				time: usoForm.time,
+				value: parseMoneyInput(usoForm.value || "0"),
+				status: usoForm.status,
 				payment_method_id:
-					cutForm.status === "paid" ? cutForm.payment_method_id : null,
+					usoForm.status === "paid" ? usoForm.payment_method_id : null,
 				payment_date:
-					cutForm.status === "paid" ? cutForm.payment_date : null,
-				due_date: cutForm.status === "fiado" ? cutForm.due_date : null,
-				notes: cutForm.notes.trim(),
+					usoForm.status === "paid" ? usoForm.payment_date : null,
+				due_date: usoForm.status === "fiado" ? usoForm.due_date : null,
+				notes: usoForm.notes.trim(),
 			};
-			if (editingCutId) {
-				await saveFixedClientCut(cutClient.id, editingCutId, payload);
+			if (editingUsoId) {
+				await saveFixedClientUso(usoClient.id, editingUsoId, payload);
 			} else {
-				await addFixedClientCut(cutClient.id, payload);
+				await addFixedClientUso(usoClient.id, payload);
 			}
 			closeSheets();
 			await reload();
@@ -524,13 +524,13 @@ export default function ClientsPage() {
 		}
 	};
 
-	const removeCut = async (client: any, cut: any) => {
+	const removeUso = async (client: any, cut: any) => {
 		if (isSubmitting) return;
 		if (!window.confirm("Excluir este corte do pacote?")) return;
 		setIsSubmitting(true);
 		setErrorMessage("");
 		try {
-			await deleteFixedClientCut(client.id, cut.id);
+			await deleteFixedClientUso(client.id, cut.id);
 			await reload();
 		} catch (error) {
 			setErrorMessage((error as any)?.message || "Falha ao excluir corte.");
@@ -663,10 +663,10 @@ export default function ClientsPage() {
 							<FixedClientCard
 								key={client.id}
 								client={client}
-								onAddCut={openCutSheet}
+								onAddUso={openUsoSheet}
 								onEdit={openEditClient}
-								onReceiveCut={openCutPayment}
-								onDeleteCut={removeCut}
+								onReceiveUso={openUsoPayment}
+								onDeleteUso={removeUso}
 								onRemoveClient={removeClient}
 								onSchedule={setScheduleClient}
 								isSubmitting={isSubmitting}
@@ -828,12 +828,12 @@ export default function ClientsPage() {
 				</Sheet>
 			)}
 
-			{cutClient && (
+			{usoClient && (
 				<Sheet
 					eyebrow="Pacote"
-					title={`Corte de ${cutClient.name}`}
+					title={`Corte de ${usoClient.name}`}
 					onClose={closeSheets}>
-					<form onSubmit={handleCutSubmit} className="space-y-3">
+					<form onSubmit={handleUsoSubmit} className="space-y-3">
 						{formError && (
 							<Notice tone="error" title="Erro">
 								{formError}
@@ -843,9 +843,9 @@ export default function ClientsPage() {
 							<Field label="Data">
 								<TextInput
 									type="date"
-									value={cutForm.date}
+									value={usoForm.date}
 									onChange={(event) =>
-										setCutForm((prev) => ({
+										setUsoForm((prev) => ({
 											...prev,
 											date: event.target.value,
 										}))
@@ -856,9 +856,9 @@ export default function ClientsPage() {
 							<Field label="Horario">
 								<TextInput
 									type="time"
-									value={cutForm.time}
+									value={usoForm.time}
 									onChange={(event) =>
-										setCutForm((prev) => ({
+										setUsoForm((prev) => ({
 											...prev,
 											time: event.target.value,
 										}))
@@ -870,9 +870,9 @@ export default function ClientsPage() {
 						<Field label="Valor">
 								<TextInput
 									inputMode="decimal"
-									value={cutForm.value}
+									value={usoForm.value}
 									onChange={(event) =>
-										setCutForm((prev) => ({
+										setUsoForm((prev) => ({
 											...prev,
 											value: event.target.value,
 										}))
@@ -883,28 +883,28 @@ export default function ClientsPage() {
 						</Field>
 						<Field label="Pagamento">
 							<select
-								value={cutForm.status}
+								value={usoForm.status}
 								onChange={(event) =>
-									setCutForm((prev) => ({
+									setUsoForm((prev) => ({
 										...prev,
 										status: event.target.value,
 										payment_method_id: "",
 									}))
 								}
-								disabled={isSubmitting || Boolean(editingCutId)}
+								disabled={isSubmitting || Boolean(editingUsoId)}
 								className="w-full rounded-md border border-border bg-secondary px-3 py-3 text-sm text-foreground">
 								<option value="normal">Pendente</option>
 								<option value="paid">Pago</option>
 								<option value="fiado">Fiado</option>
 							</select>
 						</Field>
-						{cutForm.status === "paid" && (
+						{usoForm.status === "paid" && (
 							<div className="grid grid-cols-2 gap-3">
 								<Field label="Forma">
 									<select
-										value={cutForm.payment_method_id}
+										value={usoForm.payment_method_id}
 										onChange={(event) =>
-											setCutForm((prev) => ({
+											setUsoForm((prev) => ({
 												...prev,
 												payment_method_id: event.target.value,
 											}))
@@ -921,26 +921,26 @@ export default function ClientsPage() {
 								<Field label="Data do pagamento">
 									<TextInput
 										type="date"
-										value={cutForm.payment_date}
-										onChange={(event) => setCutForm((prev) => ({ ...prev, payment_date: event.target.value }))}
+										value={usoForm.payment_date}
+										onChange={(event) => setUsoForm((prev) => ({ ...prev, payment_date: event.target.value }))}
 									/>
 								</Field>
 							</div>
 						)}
-						{cutForm.status === "fiado" && (
+						{usoForm.status === "fiado" && (
 							<Field label="Vencimento">
 								<TextInput
 									type="date"
-									value={cutForm.due_date}
-									onChange={(event) => setCutForm((prev) => ({ ...prev, due_date: event.target.value }))}
+									value={usoForm.due_date}
+									onChange={(event) => setUsoForm((prev) => ({ ...prev, due_date: event.target.value }))}
 								/>
 							</Field>
 						)}
 						<Field label="Observacoes">
 							<TextArea
-								value={cutForm.notes}
+								value={usoForm.notes}
 								onChange={(event) =>
-									setCutForm((prev) => ({
+									setUsoForm((prev) => ({
 										...prev,
 										notes: event.target.value,
 									}))
@@ -953,7 +953,7 @@ export default function ClientsPage() {
 							type="submit"
 							disabled={isSubmitting}
 							className="w-full rounded-md bg-foreground py-3 font-mono-ui text-sm text-primary-foreground disabled:opacity-60">
-							{isSubmitting ? "Salvando..." : editingCutId ? "Confirmar recebimento" : "Registrar corte"}
+							{isSubmitting ? "Salvando..." : editingUsoId ? "Confirmar recebimento" : "Registrar corte"}
 						</button>
 					</form>
 				</Sheet>
@@ -1027,7 +1027,7 @@ export default function ClientsPage() {
 					defaultClientId={scheduleClient.id}
 					defaultClientName={scheduleClient.name}
 					defaultTimeSlot={scheduleClient.next_appointment?.time || scheduleClient.preferred_time || "17:30"}
-					forcedBarberId={scheduleClient.barbeiro_id}
+					forcedProfissionalId={scheduleClient.profissional_id}
 					canChooseDate
 					onClose={() => setScheduleClient(null)}
 					onSave={async () => {

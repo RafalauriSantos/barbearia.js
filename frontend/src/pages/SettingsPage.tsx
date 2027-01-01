@@ -328,8 +328,8 @@ export default function SettingsPage() {
 	}
 	const initialProfile: any = initialProfileRef.current || null;
 	const initialPaymentMethods: any[] = (initialPaymentMethodsRef.current as any) || [];
-	const [shopName, setShopName] = useState(
-		getBrandedShopName(initialProfile?.shopName),
+	const [nomeNegocio, setNomeNegocio] = useState(
+		getBrandedShopName(initialProfile?.nomeNegocio),
 	);
 	const [phone, setPhone] = useState(initialProfile?.phone || "");
 	const [address, setAddress] = useState(initialProfile?.address || "");
@@ -345,16 +345,16 @@ export default function SettingsPage() {
 	const [scheduleInterval, setScheduleInterval] = useState(
 		String(initialProfile?.scheduleInterval || DEFAULT_SCHEDULE_INTERVAL),
 	);
-	const [barberName, setBarberName] = useState(
-		initialProfile?.barberName || "",
+	const [nomeProfissional, setNomeProfissional] = useState(
+		initialProfile?.nomeProfissional || "",
 	);
-	const [barberPhotoUrl, setBarberPhotoUrl] = useState(
-		initialProfile?.barberPhotoUrl || initialProfile?.photo_url || "",
+	const [fotoProfissionalUrl, setFotoProfissionalUrl] = useState(
+		initialProfile?.fotoProfissionalUrl || initialProfile?.photo_url || "",
 	);
-	const [barberPhotoDraft, setBarberPhotoDraft] = useState<any>(null);
+	const [fotoProfissionalDraft, setFotoProfissionalDraft] = useState<any>(null);
 	const [avatarFocus, setAvatarFocus] = useState(DEFAULT_AVATAR_FOCUS);
 	const [avatarZoom, setAvatarZoom] = useState(DEFAULT_AVATAR_ZOOM);
-	const [removeBarberPhoto, setRemoveBarberPhoto] = useState(false);
+	const [removerFotoProfissional, setRemoverFotoProfissional] = useState(false);
 	const [isLoading, setIsLoading] = useState(!initialProfile);
 	const [paymentMethods, setPaymentMethods] = useState<any[]>(initialPaymentMethods);
 	const [paymentDrafts, setPaymentDrafts] = useState<Record<string, string>>(() =>
@@ -381,7 +381,7 @@ export default function SettingsPage() {
 			try {
 				const profile = await loadProfile({ force: Boolean(initialProfile) });
 				if (mounted) {
-					setShopName(getBrandedShopName(profile?.shopName));
+					setNomeNegocio(getBrandedShopName(profile?.nomeNegocio));
 					setPhone(profile?.phone || "");
 					setAddress(profile?.address || "");
 					setOpeningTime(profile?.openingTime || DEFAULT_OPENING_TIME);
@@ -394,14 +394,14 @@ export default function SettingsPage() {
 					setScheduleInterval(
 						String(profile?.scheduleInterval || DEFAULT_SCHEDULE_INTERVAL),
 					);
-					setBarberName(profile?.barberName || "");
-					setBarberPhotoUrl(
-						profile?.barberPhotoUrl || profile?.photo_url || "",
+					setNomeProfissional(profile?.nomeProfissional || "");
+					setFotoProfissionalUrl(
+						profile?.fotoProfissionalUrl || profile?.photo_url || "",
 					);
-					setBarberPhotoDraft(null);
+					setFotoProfissionalDraft(null);
 					setAvatarFocus(DEFAULT_AVATAR_FOCUS);
 					setAvatarZoom(DEFAULT_AVATAR_ZOOM);
-					setRemoveBarberPhoto(false);
+					setRemoverFotoProfissional(false);
 				}
 			} catch (error: any) {
 				if (mounted) {
@@ -479,14 +479,14 @@ export default function SettingsPage() {
 
 		try {
 			const dataUrl = await readFileAsDataUrl(file);
-			setBarberPhotoDraft({
+			setFotoProfissionalDraft({
 				dataUrl,
 				fileName: file.name,
 				mimeType: file.type,
 			});
 			setAvatarFocus(DEFAULT_AVATAR_FOCUS);
 			setAvatarZoom(DEFAULT_AVATAR_ZOOM);
-			setRemoveBarberPhoto(false);
+			setRemoverFotoProfissional(false);
 			setErrorMessage("");
 			setSuccessMessage("Ajuste o foco da foto e salve.");
 			event.target.value = "";
@@ -497,11 +497,11 @@ export default function SettingsPage() {
 	};
 
 	const handleRemovePhoto = () => {
-		setBarberPhotoDraft(null);
-		setBarberPhotoUrl("");
+		setFotoProfissionalDraft(null);
+		setFotoProfissionalUrl("");
 		setAvatarFocus(DEFAULT_AVATAR_FOCUS);
 		setAvatarZoom(DEFAULT_AVATAR_ZOOM);
-		setRemoveBarberPhoto(true);
+		setRemoverFotoProfissional(true);
 		setSuccessMessage("Foto marcada para remocao.");
 		setErrorMessage("");
 	};
@@ -517,7 +517,7 @@ export default function SettingsPage() {
 	};
 
 	const handleAvatarPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-		if (!barberPhotoDraft || isSaving || isLoading) return;
+		if (!fotoProfissionalDraft || isSaving || isLoading) return;
 		avatarDragRef.current = true;
 		event.currentTarget.setPointerCapture?.(event.pointerId);
 		updateAvatarFocusFromPointer(event);
@@ -539,25 +539,25 @@ export default function SettingsPage() {
 	};
 
 	const handleEditCurrentPhoto = () => {
-		if (!barberPhotoUrl || isSaving || isLoading) return;
-		setBarberPhotoDraft({
-			dataUrl: barberPhotoUrl,
+		if (!fotoProfissionalUrl || isSaving || isLoading) return;
+		setFotoProfissionalDraft({
+			dataUrl: fotoProfissionalUrl,
 			fileName: "foto-atual.jpg",
 			mimeType: "image/jpeg",
 			isExistingPhoto: true,
 		});
 		setAvatarFocus(DEFAULT_AVATAR_FOCUS);
 		setAvatarZoom(DEFAULT_AVATAR_ZOOM);
-		setRemoveBarberPhoto(false);
+		setRemoverFotoProfissional(false);
 		setErrorMessage("");
 		setSuccessMessage("Ajuste a foto atual e salve.");
 	};
 
 	const handleCancelPhotoDraft = () => {
-		setBarberPhotoDraft(null);
+		setFotoProfissionalDraft(null);
 		setAvatarFocus(DEFAULT_AVATAR_FOCUS);
 		setAvatarZoom(DEFAULT_AVATAR_ZOOM);
-		setRemoveBarberPhoto(false);
+		setRemoverFotoProfissional(false);
 		setSuccessMessage("");
 		setErrorMessage("");
 	};
@@ -566,14 +566,14 @@ export default function SettingsPage() {
 		event.preventDefault();
 		if (isSaving || isLoading) return;
 
-		const cleanShopName = shopName.trim();
-		const cleanBarberName = barberName.trim();
+		const cleanNomeNegocio = nomeNegocio.trim();
+		const cleanNomeProfissional = nomeProfissional.trim();
 		const cleanPhone = phone.trim();
 		const cleanAddress = address.trim();
 		const durationValue = Number.parseInt(appointmentDuration, 10);
 		const intervalValue = Number.parseInt(scheduleInterval, 10);
 
-		if (!cleanBarberName || (isAdmin && !cleanShopName)) {
+		if (!cleanNomeProfissional || (isAdmin && !cleanNomeNegocio)) {
 			setErrorMessage("Preencha os nomes obrigatorios antes de salvar.");
 			setSuccessMessage("");
 			return;
@@ -599,24 +599,24 @@ export default function SettingsPage() {
 		setSuccessMessage("");
 		try {
 			const payload: any = {
-				barberName: cleanBarberName,
+				nomeProfissional: cleanNomeProfissional,
 			};
 
-			if (barberPhotoDraft) {
-				payload.barberPhoto = await createCroppedAvatarUpload({
-					draft: barberPhotoDraft,
+			if (fotoProfissionalDraft) {
+				payload.fotoProfissional = await createCroppedAvatarUpload({
+					draft: fotoProfissionalDraft,
 					focus: avatarFocus,
 					zoom: avatarZoom,
 				});
 			}
 
-			if (removeBarberPhoto) {
-				payload.removeBarberPhoto = true;
+			if (removerFotoProfissional) {
+				payload.removerFotoProfissional = true;
 			}
 
 			if (isAdmin) {
 				Object.assign(payload, {
-					shopName: cleanShopName,
+					nomeNegocio: cleanNomeNegocio,
 					phone: cleanPhone,
 					address: cleanAddress,
 					openingTime,
@@ -627,13 +627,13 @@ export default function SettingsPage() {
 			}
 
 			const savedProfile = await saveProfile(payload);
-			setBarberPhotoUrl(
-				savedProfile?.barberPhotoUrl || savedProfile?.photo_url || "",
+			setFotoProfissionalUrl(
+				savedProfile?.fotoProfissionalUrl || savedProfile?.photo_url || "",
 			);
-			setBarberPhotoDraft(null);
+			setFotoProfissionalDraft(null);
 			setAvatarFocus(DEFAULT_AVATAR_FOCUS);
 			setAvatarZoom(DEFAULT_AVATAR_ZOOM);
-			setRemoveBarberPhoto(false);
+			setRemoverFotoProfissional(false);
 			setSuccessMessage("Configuracoes salvas.");
 			window.dispatchEvent(new Event("profile-updated"));
 		} catch (error: any) {
@@ -705,9 +705,9 @@ export default function SettingsPage() {
 	const inputClass =
 		"w-full bg-transparent p-0 font-client text-sm text-foreground outline-none placeholder:text-foreground-faint/70 disabled:text-foreground-faint";
 	const avatarPreviewUrl =
-		barberPhotoDraft?.dataUrl || (!removeBarberPhoto ? barberPhotoUrl : "");
+		fotoProfissionalDraft?.dataUrl || (!removerFotoProfissional ? fotoProfissionalUrl : "");
 	const avatarImageStyle =
-		barberPhotoDraft ?
+		fotoProfissionalDraft ?
 			{
 				objectPosition: `${avatarFocus.x}% ${avatarFocus.y}%`,
 				transform: `scale(${avatarZoom})`,
@@ -716,7 +716,7 @@ export default function SettingsPage() {
 		:	undefined;
 	const footerSaveLabel =
 		isSaving ? "Salvando..."
-		: barberPhotoDraft ? "Salvar foto e alterações"
+		: fotoProfissionalDraft ? "Salvar foto e alterações"
 		: "Salvar alterações";
 
 	return (
@@ -763,8 +763,8 @@ export default function SettingsPage() {
 				</div>
 
 					<input
-						id="barberPhoto"
-						name="barberPhoto"
+						id="fotoProfissional"
+						name="fotoProfissional"
 						type="file"
 						accept={AVATAR_INPUT_ACCEPT}
 						aria-label="Foto da agenda"
@@ -778,27 +778,27 @@ export default function SettingsPage() {
 								{avatarPreviewUrl ?
 									<img
 										src={avatarPreviewUrl}
-										alt={barberName || "Foto do perfil"}
+										alt={nomeProfissional || "Foto do perfil"}
 										className="h-full w-full object-cover"
 										style={avatarImageStyle}
 									/>
-								:	<span>{getInitials(barberName || user?.email)}</span>}
+								:	<span>{getInitials(nomeProfissional || user?.email)}</span>}
 					</div>
 
 					<div className="min-w-0 flex-1">
 						<h2 className="mb-1 truncate font-client text-base font-semibold leading-tight tracking-tight text-foreground">
-							{barberName || user?.email || "Seu perfil"}
+							{nomeProfissional || user?.email || "Seu perfil"}
 						</h2>
 						<div className="flex flex-wrap gap-1.5">
 							<SettingsPill tone="green">
 								{isAdmin ? "Dono da barbearia" : "Barbeiro"}
 							</SettingsPill>
-							<SettingsPill>{getBrandedShopName(shopName)}</SettingsPill>
+							<SettingsPill>{getBrandedShopName(nomeNegocio)}</SettingsPill>
 						</div>
 
 						<div className="mt-2 flex flex-wrap gap-1.5">
 							<label
-								htmlFor="barberPhoto"
+								htmlFor="fotoProfissional"
 								className="cursor-pointer rounded-[7px] border border-border bg-muted/60 px-2.5 py-1 font-client text-[11px] font-medium text-foreground-faint transition-colors hover:bg-muted hover:text-foreground">
 								Trocar foto
 							</label>
@@ -827,15 +827,15 @@ export default function SettingsPage() {
 					<SettingsSection label="Perfil">
 						<FieldGroup>
 							<GroupItem>
-								<VerticalField id="barberName" label="Nome na agenda">
+								<VerticalField id="nomeProfissional" label="Nome na agenda">
 									<input
-										id="barberName"
-										name="barberName"
+										id="nomeProfissional"
+										name="nomeProfissional"
 										type="text"
 										autoComplete="name"
 										required
-										value={barberName}
-										onChange={(event) => setBarberName(event.target.value)}
+										value={nomeProfissional}
+										onChange={(event) => setNomeProfissional(event.target.value)}
 										className={inputClass}
 										disabled={isSaving || isLoading}
 									/>
@@ -859,15 +859,15 @@ export default function SettingsPage() {
 							{isAdmin ?
 								<>
 									<GroupItem>
-										<VerticalField id="shopName" label="Nome da barbearia">
+										<VerticalField id="nomeNegocio" label="Nome da barbearia">
 											<input
-												id="shopName"
-												name="shopName"
+												id="nomeNegocio"
+												name="nomeNegocio"
 												type="text"
 												autoComplete="organization"
 												required
-												value={shopName}
-												onChange={(event) => setShopName(event.target.value)}
+												value={nomeNegocio}
+												onChange={(event) => setNomeNegocio(event.target.value)}
 												className={inputClass}
 												disabled={isSaving || isLoading}
 											/>
@@ -905,7 +905,7 @@ export default function SettingsPage() {
 									<GroupItem>
 										<ReadOnlyCell
 											label="Nome da barbearia"
-											value={getBrandedShopName(shopName)}
+											value={getBrandedShopName(nomeNegocio)}
 										/>
 									</GroupItem>
 									<ReadOnlyCell
@@ -1018,7 +1018,7 @@ export default function SettingsPage() {
 						</div>
 					</SettingsSection>
 
-					{!barberPhotoDraft && (
+					{!fotoProfissionalDraft && (
 						<button
 							type="submit"
 							disabled={isSaving || isLoading}
@@ -1027,7 +1027,7 @@ export default function SettingsPage() {
 						</button>
 					)}
 			</form>
-			{barberPhotoDraft && (
+			{fotoProfissionalDraft && (
 				<div
 					data-testid="avatar-editor-panel"
 					className="fixed bottom-0 left-1/2 top-0 z-[100] flex w-full max-w-[420px] -translate-x-1/2 flex-col overflow-hidden bg-background-deep text-foreground shadow-[0_24px_80px_hsl(220_30%_1%/0.55)]">
@@ -1067,7 +1067,7 @@ export default function SettingsPage() {
 								onPointerCancel={handleAvatarPointerUp}
 								className="mx-auto flex h-56 w-56 touch-none items-center justify-center overflow-hidden rounded-full border border-paid/40 bg-card shadow-[0_0_0_8px_hsl(var(--status-paid)/0.08)]">
 								<img
-									src={barberPhotoDraft.dataUrl}
+									src={fotoProfissionalDraft.dataUrl}
 									alt=""
 									className="h-full w-full select-none object-cover"
 									style={avatarImageStyle}
@@ -1101,7 +1101,7 @@ export default function SettingsPage() {
 									data-testid="avatar-editor-actions"
 									className="mt-4 grid grid-cols-2 gap-2">
 									<label
-										htmlFor="barberPhoto"
+										htmlFor="fotoProfissional"
 										className="flex h-11 cursor-pointer items-center justify-center rounded-md border border-border bg-muted/50 px-2 text-center font-mono-ui text-[10px] uppercase tracking-[0.08em] text-foreground transition-colors hover:bg-muted">
 										Trocar foto
 									</label>

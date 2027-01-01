@@ -18,7 +18,7 @@ const { assertLocalOnly, loadTestEnv } = require(path.join(backendDir, "test", "
 const env = loadTestEnv({ ...process.env });
 env.HOST = "127.0.0.1";
 env.PORT = String(Number(process.env.PORT || 3000));
-for (const name of ["DEFAULT_BARBEARIA_ID", "DEFAULT_BARBEIRO_ID", "RESEND_API_KEY"]) delete env[name];
+for (const name of ["DEFAULT_NEGOCIO_ID", "DEFAULT_PROFISSIONAL_ID", "RESEND_API_KEY"]) delete env[name];
 // E-mail: provedor Brevo apontado ao servidor local (chave fictícia); nada sai da máquina.
 assertLocalUrl("BREVO_API_URL", FAKE_BREVO_URL);
 Object.assign(env, { EMAIL_PROVIDER: "brevo", BREVO_API_KEY: "xkeysib-test", BREVO_API_URL: FAKE_BREVO_URL });

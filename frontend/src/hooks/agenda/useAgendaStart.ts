@@ -2,7 +2,7 @@ import { useRef } from "react";
 import {
 	formatDayKey,
 	getCachedAppointmentsForDay,
-	getCachedBarbers,
+	getCachedProfissionais,
 	getCachedPaymentMethods,
 	getCachedProducts,
 	getCachedProfile,
@@ -15,9 +15,9 @@ export function useAgendaStart(user: any) {
 	const startMarkedRef = useRef(false);
 	if (!initialCacheRef.current) {
 		const initialDayKey = formatDayKey(new Date());
-		const initialOwnBarberId = user?.barbeiro_id || "";
+		const initialOwnProfissionalId = user?.profissional_id || "";
 		const initialAppointmentFilters =
-			initialOwnBarberId ? { barbeiro_id: initialOwnBarberId } : {};
+			initialOwnProfissionalId ? { profissional_id: initialOwnProfissionalId } : {};
 		const cachedAppointments = getCachedAppointmentsForDay(
 			initialDayKey,
 			initialAppointmentFilters,
@@ -26,7 +26,7 @@ export function useAgendaStart(user: any) {
 			dayKey: initialDayKey,
 			appointments: cachedAppointments,
 			profile: getCachedProfile(),
-			barbers: getCachedBarbers(),
+			profissionais: getCachedProfissionais(),
 			services: getCachedServices(),
 			products: getCachedProducts(),
 			paymentMethods: getCachedPaymentMethods(),

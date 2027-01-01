@@ -16,8 +16,8 @@ export default function AcceptInvitePage() {
 	const [isInviteLoading, setIsInviteLoading] = useState(true);
 	const [errorMessage, setErrorMessage] = useState("");
 
-	const barberName = useMemo(
-		() => invite?.barbeiro?.nome || "",
+	const nomeProfissional = useMemo(
+		() => invite?.profissional?.nome || "",
 		[invite],
 	);
 
@@ -35,7 +35,7 @@ export default function AcceptInvitePage() {
 				const data = await getInvite(token);
 				if (mounted) {
 					setInvite(data);
-					setNome(data.barbeiro?.nome || "");
+					setNome(data.profissional?.nome || "");
 				}
 			} catch (error) {
 				if (mounted) {
@@ -76,7 +76,7 @@ export default function AcceptInvitePage() {
 		try {
 			await acceptInvite({
 				token,
-				nome: nome.trim() || barberName,
+				nome: nome.trim() || nomeProfissional,
 				password: password || undefined,
 			});
 			navigate("/app", { replace: true });
@@ -122,10 +122,10 @@ export default function AcceptInvitePage() {
 									Barbearia
 								</p>
 								<p className="mt-1 font-client text-sm text-foreground">
-									{invite?.barbearia?.nome || "Barbearia"}
+									{invite?.negocio?.nome || "Barbearia"}
 								</p>
 								<p className="mt-1 font-mono-ui text-[10px] text-foreground-faint">
-									Acesso para {barberName}
+									Acesso para {nomeProfissional}
 								</p>
 							</div>
 							<p className="font-client text-sm leading-snug text-foreground-faint">

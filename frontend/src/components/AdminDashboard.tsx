@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronRight, Copy, Plus, Trash2, UsersRound, X } from "lucide-react";
 import { AppointmentDialog } from "@/components/AppointmentDialog";
 import { EmptyState, IconButton, Notice } from "@/components/ScreenPrimitives";
-import { addBarber, deleteBarber, formatCurrency, sendBarberInvite } from "@/lib/store";
+import { addProfissional, deleteProfissional, formatCurrency, sendProfissionalInvite } from "@/lib/store";
 
 const SLOT_START_MINUTES = 9 * 60;
 const SLOT_END_MINUTES = 20 * 60;
@@ -36,15 +36,15 @@ function getAppointmentSummary(appointment: any) {
 	return appointment.service_name || "Atendimento";
 }
 
-function accessLabel(barber: any) {
-	if (barber.usuario_id) return "Acesso liberado";
-	if (barber.convite_pendente) return "Acesso pendente";
+function accessLabel(profissional: any) {
+	if (profissional.usuario_id) return "Acesso liberado";
+	if (profissional.convite_pendente) return "Acesso pendente";
 	return "Sem acesso";
 }
 
-function accessTone(barber: any) {
-	if (barber.usuario_id) return "border-paid/30 bg-paid/10 text-paid";
-	if (barber.convite_pendente) return "border-fiado/30 bg-fiado/10 text-fiado";
+function accessTone(profissional: any) {
+	if (profissional.usuario_id) return "border-paid/30 bg-paid/10 text-paid";
+	if (profissional.convite_pendente) return "border-fiado/30 bg-fiado/10 text-fiado";
 	return "border-overdue/30 bg-overdue/10 text-overdue";
 }
 
@@ -74,10 +74,10 @@ function getSlots() {
 	return slots;
 }
 
-function groupAppointmentsByBarber(appointments: any[]) {
+function groupAppointmentsByProfissional(appointments: any[]) {
 	const grouped = new Map<string, any[]>();
 	for (const appointment of appointments) {
-		const key = appointment.barbeiro_id || "sem-barbeiro";
+		const key = appointment.profissional_id || "sem-barbeiro";
 		if (!grouped.has(key)) grouped.set(key, []);
 		grouped.get(key)!.push(appointment);
 	}
@@ -126,30 +126,30 @@ function getInitials(name: string) {
 	return `${parts[0][0] || ""}${parts[parts.length - 1][0] || ""}`.toUpperCase();
 }
 
-function TeamBarberRow({ barber, rows, dayKey, onSelect, onAdd }: any) {
+function TeamProfissionalRow({ profissional, rows, dayKey, onSelect, onAdd }: any) {
 	const nextAppointment = getNextAppointment(rows, dayKey);
 	const accessDot =
-		barber.usuario_id ? "bg-paid"
-		: barber.convite_pendente ? "bg-fiado"
+		profissional.usuario_id ? "bg-paid"
+		: profissional.convite_pendente ? "bg-fiado"
 		: "bg-overdue";
 	const accessText =
-		barber.usuario_id ? "text-paid"
-		: barber.convite_pendente ? "text-fiado"
+		profissional.usuario_id ? "text-paid"
+		: profissional.convite_pendente ? "text-fiado"
 		: "text-overdue";
 
 	return (
 		<article className="grid min-h-[92px] grid-cols-[40px_minmax(82px,0.95fr)_minmax(64px,1fr)_auto] items-center gap-1.5 px-3 py-3 sm:min-h-[96px] sm:grid-cols-[48px_minmax(110px,0.9fr)_minmax(140px,1.2fr)_auto] sm:gap-4 sm:px-5">
 			<div className="flex h-10 w-10 items-center justify-center rounded-full bg-paid/10 font-logo text-sm text-foreground sm:h-12 sm:w-12 sm:text-base">
-				{getInitials(barber.name)}
+				{getInitials(profissional.name)}
 			</div>
 			<div className="contents">
 				<div className="min-w-0">
 				<p className="truncate font-client text-[13px] font-semibold text-foreground sm:text-sm">
-						{barber.name}
+						{profissional.name}
 					</p>
 				<p className={`mt-1 flex min-w-0 items-center gap-1.5 font-client text-[9px] sm:text-xs ${accessText}`}>
 					<span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${accessDot}`} />
-					<span className="whitespace-nowrap">{accessLabel(barber)}</span>
+					<span className="whitespace-nowrap">{accessLabel(profissional)}</span>
 				</p>
 				<p className="mt-1.5 whitespace-nowrap font-client text-[8px] text-foreground-faint sm:text-[10px]">
 					Próximo atendimento
@@ -181,15 +181,15 @@ function TeamBarberRow({ barber, rows, dayKey, onSelect, onAdd }: any) {
 						{rows.length} hoje
 					</span>
 					<IconButton
-						label={`Adicionar cliente para ${barber.name}`}
-						onClick={() => onAdd(barber.id)}
+						label={`Adicionar cliente para ${profissional.name}`}
+						onClick={() => onAdd(profissional.id)}
 						tone="quiet"
 					className="h-8 w-8 text-paid hover:text-paid sm:h-9 sm:w-9">
 						<Plus aria-hidden="true" className="h-5 w-5" strokeWidth={2} />
 					</IconButton>
 					<IconButton
-						label={`Abrir agenda de ${barber.name}`}
-						onClick={() => onSelect(barber.id)}
+						label={`Abrir agenda de ${profissional.name}`}
+						onClick={() => onSelect(profissional.id)}
 						tone="quiet"
 					className="h-8 w-8 text-foreground sm:h-9 sm:w-9">
 						<ChevronRight aria-hidden="true" className="h-5 w-5" strokeWidth={2} />
@@ -201,7 +201,7 @@ function TeamBarberRow({ barber, rows, dayKey, onSelect, onAdd }: any) {
 	);
 }
 
-function BarberAgenda({ barber, rows, slots, onBack, onAdd, onEdit }: any) {
+function ProfissionalAgenda({ profissional, rows, slots, onBack, onAdd, onEdit }: any) {
 	const appointmentsByTime = getAppointmentsByTime(rows);
 
 	return (
@@ -212,7 +212,7 @@ function BarberAgenda({ barber, rows, slots, onBack, onAdd, onEdit }: any) {
 						Agenda do barbeiro
 					</p>
 					<h2 className="truncate font-logo text-xl text-foreground">
-						{barber.name}
+						{profissional.name}
 					</h2>
 				</div>
 				<button
@@ -257,7 +257,7 @@ function BarberAgenda({ barber, rows, slots, onBack, onAdd, onEdit }: any) {
 								</button>
 							:	<button
 									type="button"
-									onClick={() => onAdd(barber.id, slot.time)}
+									onClick={() => onAdd(profissional.id, slot.time)}
 									className="grid min-h-[52px] grid-cols-[1fr_auto] items-center gap-2 rounded-lg border border-dashed border-border bg-card/45 px-3 py-2 text-left transition-colors hover:border-paid/40 hover:bg-paid/5">
 									<span className="font-mono-ui text-[10px] uppercase text-foreground-faint">
 										Livre · adicionar cliente
@@ -277,7 +277,7 @@ function BarberAgenda({ barber, rows, slots, onBack, onAdd, onEdit }: any) {
 
 interface AdminDashboardProps {
 	dayKey: string;
-	barbers: any[];
+	profissionais: any[];
 	appointments: any[];
 	isLoading?: boolean;
 	errorMessage?: string;
@@ -289,7 +289,7 @@ interface AdminDashboardProps {
 
 export function AdminDashboard({
 	dayKey,
-	barbers,
+	profissionais,
 	appointments,
 	isLoading,
 	errorMessage,
@@ -303,67 +303,67 @@ export function AdminDashboard({
 	const teamSheetOpen = controlledTeamSheetOpen ?? internalTeamSheetOpen;
 	const setTeamSheetOpen = onTeamSheetOpenChange ?? setInternalTeamSheetOpen;
 	const [editingAppt, setEditingAppt] = useState<any>();
-	const [defaultBarberId, setDefaultBarberId] = useState("");
+	const [defaultProfissionalId, setDefaultProfissionalId] = useState("");
 	const [defaultTimeSlot, setDefaultTimeSlot] = useState("09:00");
-	const [activeBarberId, setActiveBarberId] = useState("all");
+	const [activeProfissionalId, setActiveProfissionalId] = useState("all");
 	const [name, setName] = useState("");
 	const [email, setEmail] = useState("");
 	const [commission, setCommission] = useState("50");
 	const [sendInviteNow, setSendInviteNow] = useState(true);
 	const [createFormOpen, setCreateFormOpen] = useState(false);
-	const [isSubmittingBarber, setIsSubmittingBarber] = useState(false);
-	const [invitingBarberId, setInvitingBarberId] = useState("");
-	const [deletingBarberId, setDeletingBarberId] = useState("");
+	const [isSubmittingProfissional, setIsSubmittingProfissional] = useState(false);
+	const [invitingProfissionalId, setInvitingProfissionalId] = useState("");
+	const [deletingProfissionalId, setDeletingProfissionalId] = useState("");
 	const [panelMessage, setPanelMessage] = useState("");
 	const [panelError, setPanelError] = useState("");
 	const [lastInviteUrl, setLastInviteUrl] = useState("");
-	const [lastInviteBarberName, setLastInviteBarberName] = useState("");
+	const [lastInviteNomeProfissional, setLastInviteNomeProfissional] = useState("");
 	const slots = useMemo(() => getSlots(), []);
 
 	const grouped = useMemo(
-		() => groupAppointmentsByBarber(appointments),
+		() => groupAppointmentsByProfissional(appointments),
 		[appointments],
 	);
 
-	const selectedBarber =
-		activeBarberId === "all" ? null : (
-			barbers.find((barber) => barber.id === activeBarberId) || null
+	const selectedProfissional =
+		activeProfissionalId === "all" ? null : (
+			profissionais.find((profissional) => profissional.id === activeProfissionalId) || null
 		);
 
 	useEffect(() => {
 		if (
-			activeBarberId !== "all" &&
-			!barbers.some((barber) => barber.id === activeBarberId)
+			activeProfissionalId !== "all" &&
+			!profissionais.some((profissional) => profissional.id === activeProfissionalId)
 		) {
-			setActiveBarberId("all");
+			setActiveProfissionalId("all");
 		}
-	}, [activeBarberId, barbers]);
+	}, [activeProfissionalId, profissionais]);
 
-	const openNewForBarber = (barberId = "", timeSlot = "09:00") => {
-		setDefaultBarberId(barberId);
+	const openNewForProfissional = (profissionalId = "", timeSlot = "09:00") => {
+		setDefaultProfissionalId(profissionalId);
 		setDefaultTimeSlot(timeSlot);
 		setEditingAppt(undefined);
 		setDialogOpen(true);
 	};
 
 	const openEdit = (appointment: any) => {
-		setDefaultBarberId(appointment.barbeiro_id || "");
+		setDefaultProfissionalId(appointment.profissional_id || "");
 		setDefaultTimeSlot(String(appointment.time_slot || "09:00").slice(0, 5));
 		setEditingAppt(appointment);
 		setDialogOpen(true);
 	};
 
-	const handleCreateBarber = async (event: React.FormEvent) => {
+	const handleCreateProfissional = async (event: React.FormEvent) => {
 		event.preventDefault();
-		if (isSubmittingBarber) return;
+		if (isSubmittingProfissional) return;
 
-		setIsSubmittingBarber(true);
+		setIsSubmittingProfissional(true);
 		setPanelMessage("");
 		setPanelError("");
 		setLastInviteUrl("");
-		setLastInviteBarberName("");
+		setLastInviteNomeProfissional("");
 		try {
-			const created = await addBarber({
+			const created = await addProfissional({
 				nome: name.trim(),
 				email: email.trim() || undefined,
 				comissao_percent: Number(commission || 50),
@@ -376,7 +376,7 @@ export function AdminDashboard({
 			setSendInviteNow(true);
 			setCreateFormOpen(false);
 			setLastInviteUrl(created.inviteUrl || "");
-			setLastInviteBarberName(savedName);
+			setLastInviteNomeProfissional(savedName);
 			setPanelMessage(
 				created.inviteUrl ?
 					"Barbeiro salvo. Convite enviado e link pronto para copiar."
@@ -386,13 +386,13 @@ export function AdminDashboard({
 		} catch (error: any) {
 			setPanelError(error.message || "Nao foi possivel salvar o barbeiro.");
 		} finally {
-			setIsSubmittingBarber(false);
+			setIsSubmittingProfissional(false);
 		}
 	};
 
-	const handleInvite = async (barber: any) => {
-		if (invitingBarberId) return;
-		if (!barber.email) {
+	const handleInvite = async (profissional: any) => {
+		if (invitingProfissionalId) return;
+		if (!profissional.email) {
 			setPanelError("Informe um email para este barbeiro antes de convidar.");
 			return;
 		}
@@ -400,12 +400,12 @@ export function AdminDashboard({
 		setPanelMessage("");
 		setPanelError("");
 		setLastInviteUrl("");
-		setLastInviteBarberName("");
-		setInvitingBarberId(barber.id);
+		setLastInviteNomeProfissional("");
+		setInvitingProfissionalId(profissional.id);
 		try {
-			const result = await sendBarberInvite(barber.id, { email: barber.email });
+			const result = await sendProfissionalInvite(profissional.id, { email: profissional.email });
 			setLastInviteUrl(result.inviteUrl || "");
-			setLastInviteBarberName(barber.name || barber.nome || "");
+			setLastInviteNomeProfissional(profissional.name || profissional.nome || "");
 			setPanelMessage(
 				result.inviteUrl ?
 					"Convite enviado e link pronto para copiar."
@@ -421,34 +421,34 @@ export function AdminDashboard({
 		} catch (error: any) {
 			setPanelError(error.message || "Nao foi possivel enviar convite.");
 		} finally {
-			setInvitingBarberId("");
+			setInvitingProfissionalId("");
 		}
 	};
 
-	const handleDeleteBarber = async (barber: any) => {
-		if (deletingBarberId) return;
+	const handleDeleteProfissional = async (profissional: any) => {
+		if (deletingProfissionalId) return;
 
-		if (barber.cargo === "dono") {
+		if (profissional.cargo === "dono") {
 			setPanelError("Não é permitido remover o proprietário da barbearia.");
 			return;
 		}
 
-		const confirmMsg = `Deseja realmente remover ${barber.name} da equipe? Se ele(a) tiver histórico de agendamentos, será inativado(a) para preservar o histórico financeiro.`;
+		const confirmMsg = `Deseja realmente remover ${profissional.name} da equipe? Se ele(a) tiver histórico de agendamentos, será inativado(a) para preservar o histórico financeiro.`;
 		if (!window.confirm(confirmMsg)) return;
 
 		setPanelMessage("");
 		setPanelError("");
 		setLastInviteUrl("");
-		setLastInviteBarberName("");
-		setDeletingBarberId(barber.id);
+		setLastInviteNomeProfissional("");
+		setDeletingProfissionalId(profissional.id);
 		try {
-			const res = await deleteBarber(barber.id);
+			const res = await deleteProfissional(profissional.id);
 			setPanelMessage(res.message || "Barbeiro removido com sucesso.");
 			await onReload();
 		} catch (error: any) {
 			setPanelError(error.message || "Não foi possível remover o barbeiro.");
 		} finally {
-			setDeletingBarberId("");
+			setDeletingProfissionalId("");
 		}
 	};
 
@@ -488,31 +488,31 @@ export function AdminDashboard({
 					<div className="flex items-center gap-3 py-1 text-foreground-faint">
 						<UsersRound aria-hidden="true" className="h-5 w-5 shrink-0 text-paid" strokeWidth={2} />
 						<p className="font-client text-sm sm:text-base">
-							{barbers.length} barbeiros · {appointments.length} atendimentos hoje
+							{profissionais.length} barbeiros · {appointments.length} atendimentos hoje
 						</p>
 					</div>
 
 				</section>
 
-				{selectedBarber && (
-					<BarberAgenda
-						barber={selectedBarber}
-						rows={grouped.get(selectedBarber.id) || []}
+				{selectedProfissional && (
+					<ProfissionalAgenda
+						profissional={selectedProfissional}
+						rows={grouped.get(selectedProfissional.id) || []}
 						slots={slots}
-						onBack={() => setActiveBarberId("all")}
-						onAdd={openNewForBarber}
+						onBack={() => setActiveProfissionalId("all")}
+						onAdd={openNewForProfissional}
 						onEdit={openEdit}
 					/>
 				)}
 
-				{!selectedBarber && (
+				{!selectedProfissional && (
 					<section className="px-4 pb-6">
-						{isLoading && barbers.length === 0 && (
+						{isLoading && profissionais.length === 0 && (
 							<p className="rounded-md border border-border bg-card px-3 py-2 font-mono-ui text-[10px] uppercase text-foreground-faint">
 								Atualizando equipe...
 							</p>
 						)}
-						{barbers.length === 0 ?
+						{profissionais.length === 0 ?
 							<EmptyState
 								title="Nenhum barbeiro da equipe cadastrado"
 								hint="Cadastre barbeiros para consultar a agenda da equipe."
@@ -526,14 +526,14 @@ export function AdminDashboard({
 								}
 							/>
 						:	<div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card/30">
-								{barbers.map((barber) => (
-									<TeamBarberRow
-										key={barber.id}
-										barber={barber}
-										rows={grouped.get(barber.id) || []}
+								{profissionais.map((profissional) => (
+									<TeamProfissionalRow
+										key={profissional.id}
+										profissional={profissional}
+										rows={grouped.get(profissional.id) || []}
 										dayKey={dayKey}
-										onSelect={setActiveBarberId}
-										onAdd={openNewForBarber}
+										onSelect={setActiveProfissionalId}
+										onAdd={openNewForProfissional}
 									/>
 								))}
 							</div>
@@ -576,7 +576,7 @@ export function AdminDashboard({
 									Adicionar barbeiro
 								</button>
 							:	<form
-								onSubmit={handleCreateBarber}
+								onSubmit={handleCreateProfissional}
 								className="space-y-3 rounded-lg border border-border bg-card p-4">
 								<div className="flex items-center justify-between gap-3">
 									<div>
@@ -588,52 +588,52 @@ export function AdminDashboard({
 										</p>
 									</div>
 									<span className="rounded-full border border-border bg-background-deep px-2.5 py-1 font-mono-ui text-[10px] text-foreground-faint">
-										{barbers.length} no time
+										{profissionais.length} no time
 									</span>
 								</div>
 
 								<div>
-									<label htmlFor="team-barber-name" className="mb-1 block font-mono-ui text-[10px] text-foreground-faint">
+									<label htmlFor="team-profissional-name" className="mb-1 block font-mono-ui text-[10px] text-foreground-faint">
 										Nome
 									</label>
 									<input
-										id="team-barber-name"
+										id="team-profissional-name"
 										value={name}
 										onChange={(event) => setName(event.target.value)}
 										className="w-full rounded-md border border-border bg-secondary px-3 py-3 text-sm text-foreground"
 										placeholder="Ex: João"
 										required
-										disabled={isSubmittingBarber}
+										disabled={isSubmittingProfissional}
 									/>
 								</div>
 								<div>
-									<label htmlFor="team-barber-email" className="mb-1 block font-mono-ui text-[10px] text-foreground-faint">
+									<label htmlFor="team-profissional-email" className="mb-1 block font-mono-ui text-[10px] text-foreground-faint">
 										Email de acesso
 									</label>
 									<input
-										id="team-barber-email"
+										id="team-profissional-email"
 										type="email"
 										value={email}
 										onChange={(event) => setEmail(event.target.value)}
 										className="w-full rounded-md border border-border bg-secondary px-3 py-3 text-sm text-foreground"
 										placeholder="barbeiro@email.com"
-										disabled={isSubmittingBarber}
+										disabled={isSubmittingProfissional}
 									/>
 								</div>
 								<div className="grid grid-cols-[1fr_auto] gap-3">
 									<div>
-										<label htmlFor="team-barber-commission" className="mb-1 block font-mono-ui text-[10px] text-foreground-faint">
+										<label htmlFor="team-profissional-commission" className="mb-1 block font-mono-ui text-[10px] text-foreground-faint">
 											Comissão %
 										</label>
 										<input
-											id="team-barber-commission"
+											id="team-profissional-commission"
 											type="number"
 											min="0"
 											max="100"
 											value={commission}
 											onChange={(event) => setCommission(event.target.value)}
 											className="w-full rounded-md border border-border bg-secondary px-3 py-3 text-sm text-foreground"
-											disabled={isSubmittingBarber}
+											disabled={isSubmittingProfissional}
 										/>
 									</div>
 									<label className="flex items-end gap-2 pb-3 font-mono-ui text-[10px] text-foreground-faint">
@@ -643,16 +643,16 @@ export function AdminDashboard({
 											onChange={(event) =>
 												setSendInviteNow(event.target.checked)
 											}
-											disabled={isSubmittingBarber || !email}
+											disabled={isSubmittingProfissional || !email}
 										/>
 										Convidar
 									</label>
 								</div>
 								<button
 									type="submit"
-									disabled={isSubmittingBarber}
+									disabled={isSubmittingProfissional}
 									className="w-full rounded-md bg-foreground px-4 py-3 font-mono-ui text-xs text-primary-foreground disabled:opacity-60">
-									{isSubmittingBarber ? "Salvando..." : "Salvar barbeiro"}
+									{isSubmittingProfissional ? "Salvando..." : "Salvar barbeiro"}
 								</button>
 							</form>
 							}
@@ -666,7 +666,7 @@ export function AdminDashboard({
 							{lastInviteUrl && !panelError && (
 								<div className="rounded-lg border border-paid/20 bg-paid/10 p-3">
 									<label className="mb-2 block font-mono-ui text-[10px] uppercase text-paid">
-										Link do convite {lastInviteBarberName ? `para ${lastInviteBarberName}` : ""}
+										Link do convite {lastInviteNomeProfissional ? `para ${lastInviteNomeProfissional}` : ""}
 									</label>
 									<div className="grid grid-cols-[1fr_auto] gap-2">
 										<input
@@ -689,48 +689,48 @@ export function AdminDashboard({
 							)}
 
 							<div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card/40">
-								{barbers.map((barber) => (
+								{profissionais.map((profissional) => (
 									<div
-										key={barber.id}
+										key={profissional.id}
 										className="px-3 py-3">
 										<div className="flex items-start justify-between gap-3">
 											<div className="min-w-0">
 												<p className="truncate font-client text-sm text-foreground">
-													{barber.name}
+													{profissional.name}
 												</p>
 												<p className="mt-1 truncate font-mono-ui text-[10px] text-foreground-faint">
-													{barber.email || "sem email"}
+													{profissional.email || "sem email"}
 												</p>
 											</div>
 											<span
-												className={`shrink-0 rounded-full border px-2 py-1 font-mono-ui text-[9px] ${accessTone(barber)}`}>
-												{accessLabel(barber)}
+												className={`shrink-0 rounded-full border px-2 py-1 font-mono-ui text-[9px] ${accessTone(profissional)}`}>
+												{accessLabel(profissional)}
 											</span>
 										</div>
 										<div className="mt-2 flex items-center justify-between gap-2">
 											<p className="font-mono-ui text-[10px] text-foreground-faint">
-												Comissão {barber.comissao_percent}%
+												Comissão {profissional.comissao_percent}%
 											</p>
 											<div className="flex items-center gap-2">
-												{barber.cargo !== "dono" && (
+												{profissional.cargo !== "dono" && (
 													<button
 														type="button"
-														onClick={() => handleDeleteBarber(barber)}
-														disabled={Boolean(deletingBarberId || invitingBarberId)}
+														onClick={() => handleDeleteProfissional(profissional)}
+														disabled={Boolean(deletingProfissionalId || invitingProfissionalId)}
 														className="rounded-md border border-error/20 bg-error/5 p-2 font-mono-ui text-[10px] text-error hover:bg-error/10 disabled:opacity-50"
 														title="Remover barbeiro">
 														<Trash2 className="h-3.5 w-3.5" />
 													</button>
 												)}
-												{!barber.usuario_id && (
+												{!profissional.usuario_id && (
 													<button
 														type="button"
-														onClick={() => handleInvite(barber)}
-														disabled={Boolean(invitingBarberId || deletingBarberId)}
+														onClick={() => handleInvite(profissional)}
+														disabled={Boolean(invitingProfissionalId || deletingProfissionalId)}
 														className="rounded-md border border-border px-3 py-2 font-mono-ui text-[10px] text-foreground-faint disabled:opacity-50">
-														{invitingBarberId === barber.id ?
+														{invitingProfissionalId === profissional.id ?
 															"Enviando…"
-														: barber.convite_pendente ?
+														: profissional.convite_pendente ?
 															"Reenviar convite"
 														: 	"Enviar convite"}
 													</button>
@@ -749,9 +749,9 @@ export function AdminDashboard({
 				<AppointmentDialog
 					dayKey={dayKey}
 					appointment={editingAppt}
-					barbers={barbers}
-					canChooseBarber
-					defaultBarberId={defaultBarberId}
+					profissionais={profissionais}
+					canChooseProfissional
+					defaultProfissionalId={defaultProfissionalId}
 					defaultTimeSlot={defaultTimeSlot}
 					onClose={() => setDialogOpen(false)}
 					onSave={onReload}

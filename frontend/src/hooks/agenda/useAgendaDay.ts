@@ -19,7 +19,7 @@ const EMPTY_SUMMARY = {
 export function useAgendaDay({
 	initialCache,
 	dayKey,
-	selectedBarberId,
+	selectedProfissionalId,
 	setErrorMessage,
 }: any) {
 	const [appointments, setAppointments] = useState(
@@ -50,7 +50,7 @@ export function useAgendaDay({
 		setIsLoading(!hasLoaded);
 		setErrorMessage("");
 		try {
-			const params = selectedBarberId ? { barbeiro_id: selectedBarberId } : {};
+			const params = selectedProfissionalId ? { profissional_id: selectedProfissionalId } : {};
 			const list = await getAppointmentsForDayWithFilters(dayKey, params, {
 				force,
 			});
@@ -72,7 +72,7 @@ export function useAgendaDay({
 			hasLoadedRef.current = true;
 			setDashboardReady(true);
 		}
-	}, [dayKey, selectedBarberId]);
+	}, [dayKey, selectedProfissionalId]);
 
 	useEffect(() => {
 		const force = !startupReloadRef.current;

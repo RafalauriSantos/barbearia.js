@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getAvatarColor, getInitials, isOwnBarber } from "./barbeiros";
+import { getAvatarColor, getInitials, isOwnProfissional } from "./profissionais";
 
 describe("getInitials", () => {
 	it("retorna ? para vazio", () => {
@@ -25,38 +25,38 @@ describe("getAvatarColor", () => {
 	});
 });
 
-describe("isOwnBarber", () => {
+describe("isOwnProfissional", () => {
 	it("e falso sem barbeiro ou sem usuario", () => {
-		expect(isOwnBarber(undefined, { id: "1" })).toBe(false);
-		expect(isOwnBarber({ id: "1" }, undefined)).toBe(false);
+		expect(isOwnProfissional(undefined, { id: "1" })).toBe(false);
+		expect(isOwnProfissional({ id: "1" }, undefined)).toBe(false);
 	});
 
-	it("reconhece por barbeiro_id, usuario_id e id", () => {
-		expect(isOwnBarber({ id: "b1" }, { barbeiro_id: "b1" })).toBe(true);
-		expect(isOwnBarber({ id: "b1", usuario_id: "u1" }, { id: "u1" })).toBe(true);
-		expect(isOwnBarber({ id: "u1" }, { id: "u1" })).toBe(true);
+	it("reconhece por profissional_id, usuario_id e id", () => {
+		expect(isOwnProfissional({ id: "b1" }, { profissional_id: "b1" })).toBe(true);
+		expect(isOwnProfissional({ id: "b1", usuario_id: "u1" }, { id: "u1" })).toBe(true);
+		expect(isOwnProfissional({ id: "u1" }, { id: "u1" })).toBe(true);
 	});
 
 	it("reconhece por e-mail sem diferenciar caixa nem espacos", () => {
 		expect(
-			isOwnBarber({ id: "b1", email: " A@x.com " }, { id: "u2", email: "a@X.com" }),
+			isOwnProfissional({ id: "b1", email: " A@x.com " }, { id: "u2", email: "a@X.com" }),
 		).toBe(true);
 	});
 
 	it("reconhece por nome (name ou nome)", () => {
-		expect(isOwnBarber({ id: "b1", nome: "Ana Paula" }, { id: "u2", name: "ana paula" })).toBe(true);
+		expect(isOwnProfissional({ id: "b1", nome: "Ana Paula" }, { id: "u2", name: "ana paula" })).toBe(true);
 	});
 
 	it("e falso para outro barbeiro", () => {
 		expect(
-			isOwnBarber(
+			isOwnProfissional(
 				{ id: "b2", usuario_id: "u9", email: "b@x.com", name: "Beto" },
-				{ id: "u1", barbeiro_id: "b1", email: "a@x.com", nome: "Ana" },
+				{ id: "u1", profissional_id: "b1", email: "a@x.com", nome: "Ana" },
 			),
 		).toBe(false);
 	});
 
 	it("nao casa quando e-mail e nome estao vazios", () => {
-		expect(isOwnBarber({ id: "b2" }, { id: "u1" })).toBe(false);
+		expect(isOwnProfissional({ id: "b2" }, { id: "u1" })).toBe(false);
 	});
 });

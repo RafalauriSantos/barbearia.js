@@ -29,9 +29,9 @@ vi.mock("@/lib/api/profile.api", async (importOriginal) => {
 	return { ...original, getProfile: vi.fn() };
 });
 
-vi.mock("@/lib/api/barbers.api", async (importOriginal) => {
+vi.mock("@/lib/api/profissionais.api", async (importOriginal) => {
 	const original = await importOriginal();
-	return { ...original, listBarbers: vi.fn() };
+	return { ...original, listProfissionais: vi.fn() };
 });
 
 vi.mock("@/lib/api/financial.api", async (importOriginal) => {
@@ -53,7 +53,7 @@ import { listProducts } from "@/lib/api/products.api";
 import { listFixedClients, listWaitlist } from "@/lib/api/clients.api";
 import { listExpensesByDay } from "@/lib/api/expenses.api";
 import { getProfile } from "@/lib/api/profile.api";
-import { listBarbers } from "@/lib/api/barbers.api";
+import { listProfissionais } from "@/lib/api/profissionais.api";
 import { getFinancialSummary } from "@/lib/api/financial.api";
 import {
 	createAppointment,
@@ -94,15 +94,15 @@ describe("scoped application cache", () => {
 		listServices.mockReturnValueOnce(request.promise);
 		configureAppDataCache({
 			id: "user-a",
-			barbearia_id: "shop-a",
-			barbeiro_id: "barber-a",
+			negocio_id: "shop-a",
+			profissional_id: "profissional-a",
 		});
 
 		const pendingLoad = loadServices({ force: true });
 		configureAppDataCache({
 			id: "user-b",
-			barbearia_id: "shop-b",
-			barbeiro_id: "barber-b",
+			negocio_id: "shop-b",
+			profissional_id: "profissional-b",
 		});
 		request.resolve([{ id: "service-a", name: "Corte da conta A" }]);
 
@@ -117,8 +117,8 @@ describe("scoped application cache", () => {
 		listServices.mockReturnValueOnce(request.promise);
 		configureAppDataCache({
 			id: "user-a",
-			barbearia_id: "shop-a",
-			barbeiro_id: "barber-a",
+			negocio_id: "shop-a",
+			profissional_id: "profissional-a",
 		});
 
 		const pendingLoad = loadServices({ force: true });
@@ -134,8 +134,8 @@ describe("scoped application cache", () => {
 	it("queues appointments locally when network is offline", async () => {
 		configureAppDataCache({
 			id: "user-a",
-			barbearia_id: "shop-a",
-			barbeiro_id: "barber-a",
+			negocio_id: "shop-a",
+			profissional_id: "profissional-a",
 		});
 
 		createAppointment.mockRejectedValueOnce(
@@ -146,7 +146,7 @@ describe("scoped application cache", () => {
 			client_name: "Cliente Offline",
 			day_key: "2026-06-25",
 			time_slot: "09:00",
-			barbeiro_id: "barber-a",
+			profissional_id: "profissional-a",
 			value: 45,
 		});
 
@@ -158,8 +158,8 @@ describe("scoped application cache", () => {
 	it("returns offline queued appointments when list API is unavailable", async () => {
 		configureAppDataCache({
 			id: "user-a",
-			barbearia_id: "shop-a",
-			barbeiro_id: "barber-a",
+			negocio_id: "shop-a",
+			profissional_id: "profissional-a",
 		});
 
 		createAppointment.mockRejectedValueOnce(
@@ -169,7 +169,7 @@ describe("scoped application cache", () => {
 			client_name: "Cliente Offline",
 			day_key: "2026-06-25",
 			time_slot: "10:00",
-			barbeiro_id: "barber-a",
+			profissional_id: "profissional-a",
 			value: 40,
 		});
 
@@ -183,7 +183,7 @@ describe("scoped application cache", () => {
 
 		const list = await getAppointmentsForDayWithFilters(
 			"2026-06-25",
-			{ barbeiro_id: "barber-a" },
+			{ profissional_id: "profissional-a" },
 			{ force: true },
 		);
 
@@ -195,12 +195,12 @@ describe("scoped application cache", () => {
 	it("does not prefetch screen-owned data from the auth context startup", async () => {
 		configureAppDataCache({
 			id: "user-a",
-			barbearia_id: "shop-a",
-			barbeiro_id: "barber-a",
+			negocio_id: "shop-a",
+			profissional_id: "profissional-a",
 		});
 
 		await prefetchAppData(
-			{ role: "admin", barbeiro_id: "barber-a" },
+			{ role: "admin", profissional_id: "profissional-a" },
 			{ dayKey: "2026-06-25" },
 		);
 
@@ -212,6 +212,6 @@ describe("scoped application cache", () => {
 		expect(listExpensesByDay).not.toHaveBeenCalled();
 		expect(getFinancialSummary).not.toHaveBeenCalled();
 		expect(listAppointmentsByDay).not.toHaveBeenCalled();
-		expect(listBarbers).not.toHaveBeenCalled();
+		expect(listProfissionais).not.toHaveBeenCalled();
 	});
 });

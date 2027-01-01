@@ -54,7 +54,7 @@ export function AppHeader({ currentDate, onPrevDay, onNextDay, onSettings }: App
 	}, [initialProfile]);
 
 	const dateLabel = formatDateDisplay(currentDate);
-	const displayName = profile?.barberName || user?.nome || "Usuário";
+	const displayName = profile?.nomeProfissional || user?.nome || "Usuário";
 	return (
 		<header className="z-50 shrink-0 border-b border-border bg-background/95 px-4 py-3 backdrop-blur">
 			<div className="flex items-center justify-between gap-3">

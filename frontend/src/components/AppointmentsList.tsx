@@ -19,8 +19,8 @@ export interface AppointmentItem {
 	service_name?: string;
 	services?: Array<{ name: string; price?: number }>;
 	products?: Array<{ name: string; quantity: number; price?: number }>;
-	barber_name?: string;
-	barbeiro_id?: string;
+	profissional_name?: string;
+	profissional_id?: string;
 	payment_method_id?: string | null;
 	prazo_date?: string | null;
 }

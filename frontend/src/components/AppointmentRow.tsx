@@ -71,14 +71,14 @@ export function AppointmentRow({ appointment, onUpdate, onEdit }: AppointmentRow
 	const hasTags =
 		serviceNames.length > 0 ||
 		productNames.length > 0 ||
-		Boolean(appointment.barber_name) ||
+		Boolean(appointment.profissional_name) ||
 		Boolean(prazoLabel);
 	const metaLine =
 		hasTags ?
 			[
 				serviceNames.length > 0 ? serviceNames.join(", ") : null,
 				productNames.length > 0 ? productNames.join(", ") : null,
-				appointment.barber_name,
+				appointment.profissional_name,
 				prazoLabel ? `Fiado ate ${prazoLabel}` : null,
 			]
 				.filter(Boolean)

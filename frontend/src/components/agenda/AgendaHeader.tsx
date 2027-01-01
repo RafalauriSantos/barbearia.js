@@ -1,17 +1,17 @@
 import { IconButton } from "@/components/ScreenPrimitives";
 import { formatCurrency, formatDateDisplay } from "@/lib/store";
-import { getAvatarColor, getInitials } from "@/lib/agenda/barbeiros";
+import { getAvatarColor, getInitials } from "@/lib/agenda/profissionais";
 import { useNavigate } from "react-router-dom";
 
 export function AgendaHeader({
 	activeAgendaName,
 	activeAgendaPhotoUrl,
 	agendaSubtitle,
-	shopName,
-	barberOptions,
-	activeBarberId,
-	activeExternalBarber,
-	onSelectBarber,
+	nomeNegocio,
+	profissionalOptions,
+	activeProfissionalId,
+	activeExternalProfissional,
+	onSelectProfissional,
 	summary,
 	currentDate,
 	todaySelected,
@@ -35,7 +35,7 @@ export function AgendaHeader({
 					<div>
 						<div className="profile-name">{activeAgendaName}</div>
 						<p className="sr-only">{agendaSubtitle}</p>
-						<div className="profile-shop">{shopName}</div>
+						<div className="profile-shop">{nomeNegocio}</div>
 					</div>
 				</div>
 				<IconButton
@@ -46,32 +46,32 @@ export function AgendaHeader({
 				</IconButton>
 			</div>
 
-			{barberOptions.length > 0 && (
+			{profissionalOptions.length > 0 && (
 				<div className="mt-3">
 					<div className="flex gap-3 overflow-x-auto pb-1 no-scrollbar">
-						{barberOptions.map((barber: any, index: number) => {
-							const isActive = activeBarberId === barber.id;
+						{profissionalOptions.map((profissional: any, index: number) => {
+							const isActive = activeProfissionalId === profissional.id;
 							return (
 								<button
-									key={barber.id}
+									key={profissional.id}
 									type="button"
-									onClick={() => onSelectBarber(barber.id)}
+									onClick={() => onSelectProfissional(profissional.id)}
 									className="flex shrink-0 flex-col items-center gap-1">
 									<div
 										className={`flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border-2 ${
 											isActive ? "border-[var(--green)]" : "border-transparent"
 										}`}
 										style={{
-											background: barber.color || getAvatarColor(index),
+											background: profissional.color || getAvatarColor(index),
 										}}>
-										{barber.photo_url ?
+										{profissional.photo_url ?
 											<img
-												src={barber.photo_url}
-												alt={barber.name}
+												src={profissional.photo_url}
+												alt={profissional.name}
 												className="h-full w-full object-cover"
 											/>
 										:	<span className="text-[10px] font-semibold text-white">
-												{getInitials(barber.name || barber.nome)}
+												{getInitials(profissional.name || profissional.nome)}
 											</span>
 										}
 									</div>
@@ -79,15 +79,15 @@ export function AgendaHeader({
 										className={`max-w-[52px] truncate text-[8px] ${
 											isActive ? "text-[var(--green)]" : "text-[var(--gray)]"
 										}`}>
-										{barber.name || barber.nome}
+										{profissional.name || profissional.nome}
 									</span>
 								</button>
 							);
 						})}
-						{activeExternalBarber && (
+						{activeExternalProfissional && (
 							<button
 								type="button"
-								onClick={() => onSelectBarber("")}
+								onClick={() => onSelectProfissional("")}
 								className="mt-0.5 flex h-9 shrink-0 items-center rounded-full border border-[#14532d]/80 bg-[#052e1b] px-3 font-mono-ui text-[10px] lowercase text-[var(--green)] transition-colors">
 								← minha agenda
 							</button>

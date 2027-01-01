@@ -28,9 +28,9 @@ export interface AuthUser {
 	id: string;
 	email: string;
 	nome: string;
-	role: "admin" | "barber";
-	barbearia_id: string;
-	barbeiro_id?: string | null;
+	role: "admin" | "profissional";
+	negocio_id: string;
+	profissional_id?: string | null;
 	foto_url?: string | null;
 }
 
@@ -47,7 +47,8 @@ export interface AuthContextType {
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
-const AUTH_USER_SNAPSHOT_KEY = "gestor_barbearia_auth_user_v1";
+// Exceção documentada: o prefixo gestor_barbearia_ é marca e fica; o formato é versionado (_v2) porque mudaram as chaves negocio_id/profissional_id.
+const AUTH_USER_SNAPSHOT_KEY = "gestor_barbearia_auth_user_v2";
 
 function getStorage(): Storage | null {
 	if (typeof window === "undefined") return null;

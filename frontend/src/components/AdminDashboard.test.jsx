@@ -2,16 +2,16 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/store", () => ({
-	addBarber: vi.fn(),
+	addProfissional: vi.fn(),
 	formatCurrency: (value) => `R$ ${Number(value || 0).toFixed(2)}`,
-	sendBarberInvite: vi.fn(),
+	sendProfissionalInvite: vi.fn(),
 }));
 
 vi.mock("@/components/AppointmentDialog", () => ({
 	AppointmentDialog: () => <div>Appointment dialog open</div>,
 }));
 
-import { sendBarberInvite } from "@/lib/store";
+import { sendProfissionalInvite } from "@/lib/store";
 import { AdminDashboard } from "@/components/AdminDashboard";
 
 function deferred() {
@@ -22,14 +22,14 @@ function deferred() {
 	return { promise, resolve };
 }
 
-describe("AdminDashboard barber invitations", () => {
+describe("AdminDashboard profissional invitations", () => {
 	beforeEach(() => vi.clearAllMocks());
 
 	it("uses the team page state to show the management sheet", () => {
 		render(
 			<AdminDashboard
 				dayKey="2026-06-20"
-				barbers={[]}
+				profissionais={[]}
 				appointments={[]}
 				isLoading={false}
 				errorMessage=""
@@ -47,15 +47,15 @@ describe("AdminDashboard barber invitations", () => {
 		render(
 			<AdminDashboard
 				dayKey="2026-06-20"
-				barbers={[
-					{ id: "barber-1", name: "Samuel", usuario_id: "user-1" },
-					{ id: "barber-2", name: "Renan", usuario_id: "user-2" },
-					{ id: "barber-3", name: "Lucas", convite_pendente: true },
+				profissionais={[
+					{ id: "profissional-1", name: "Samuel", usuario_id: "user-1" },
+					{ id: "profissional-2", name: "Renan", usuario_id: "user-2" },
+					{ id: "profissional-3", name: "Lucas", convite_pendente: true },
 				]}
 				appointments={[
 					{
 						id: "appointment-1",
-						barbeiro_id: "barber-1",
+						profissional_id: "profissional-1",
 						time_slot: "09:30",
 						client_name: "Rafael Souza",
 						services: [{ name: "Corte masculino" }],
@@ -63,14 +63,14 @@ describe("AdminDashboard barber invitations", () => {
 					},
 					{
 						id: "appointment-2",
-						barbeiro_id: "barber-1",
+						profissional_id: "profissional-1",
 						time_slot: "14:00",
 						client_name: "Caio",
 						status: "normal",
 					},
 					{
 						id: "appointment-3",
-						barbeiro_id: "barber-2",
+						profissional_id: "profissional-2",
 						time_slot: "11:00",
 						client_name: "Bruno Lima",
 						status: "normal",
@@ -100,13 +100,13 @@ describe("AdminDashboard barber invitations", () => {
 
 	it("ignores repeated clicks while an invitation is being sent", async () => {
 		const request = deferred();
-		sendBarberInvite.mockReturnValue(request.promise);
+		sendProfissionalInvite.mockReturnValue(request.promise);
 		render(
 			<AdminDashboard
 				dayKey="2026-06-20"
-				barbers={[
+				profissionais={[
 					{
-						id: "barber-1",
+						id: "profissional-1",
 						name: "Samuel",
 						email: "samuel@example.com",
 						comissao_percent: 50,
@@ -126,7 +126,7 @@ describe("AdminDashboard barber invitations", () => {
 		fireEvent.click(inviteButton);
 		fireEvent.click(inviteButton);
 
-		expect(sendBarberInvite).toHaveBeenCalledTimes(1);
+		expect(sendProfissionalInvite).toHaveBeenCalledTimes(1);
 		expect(inviteButton.disabled).toBe(true);
 		await act(async () => {
 			request.resolve({ inviteUrl: "https://example.com/invite" });
@@ -135,15 +135,15 @@ describe("AdminDashboard barber invitations", () => {
 	});
 
 	it("keeps invite success feedback when only the list reload fails", async () => {
-		sendBarberInvite.mockResolvedValue({
+		sendProfissionalInvite.mockResolvedValue({
 			inviteUrl: "https://example.com/invite",
 		});
 		render(
 			<AdminDashboard
 				dayKey="2026-06-20"
-				barbers={[
+				profissionais={[
 					{
-						id: "barber-1",
+						id: "profissional-1",
 						name: "Samuel",
 						email: "samuel@example.com",
 						comissao_percent: 50,
@@ -167,11 +167,11 @@ describe("AdminDashboard barber invitations", () => {
 		expect(screen.queryByText("reload failed")).toBeNull();
 	});
 
-	it("keeps the new barber form collapsed until requested", () => {
+	it("keeps the new profissional form collapsed until requested", () => {
 		render(
 			<AdminDashboard
 				dayKey="2026-06-20"
-				barbers={[]}
+				profissionais={[]}
 				appointments={[]}
 				isLoading={false}
 				errorMessage=""

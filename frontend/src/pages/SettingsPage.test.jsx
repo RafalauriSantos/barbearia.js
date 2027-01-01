@@ -31,15 +31,15 @@ vi.mock("@/lib/store", () => ({
 beforeEach(() => {
 	vi.clearAllMocks();
 	storeMock.loadProfile.mockResolvedValue({
-		shopName: "Gestor Barbearia",
+		nomeNegocio: "Gestor Barbearia",
 		phone: "(11) 99999-9999",
 		address: "Rua Central, 100",
 		openingTime: "08:00",
 		closingTime: "18:00",
 		appointmentDuration: 30,
 		scheduleInterval: 30,
-		barberName: "Rafael",
-		barberPhotoUrl: "",
+		nomeProfissional: "Rafael",
+		fotoProfissionalUrl: "",
 	});
 	storeMock.loadPaymentMethods.mockResolvedValue([
 		{
@@ -61,7 +61,7 @@ beforeEach(() => {
 		name: "Debito",
 		fee_percent: 0.8,
 	});
-	storeMock.saveProfile.mockResolvedValue({ barberPhotoUrl: "" });
+	storeMock.saveProfile.mockResolvedValue({ fotoProfissionalUrl: "" });
 });
 
 afterEach(() => {
@@ -154,8 +154,8 @@ describe("SettingsPage", () => {
 		await waitFor(() => {
 			expect(storeMock.saveProfile).toHaveBeenCalledWith(
 				expect.objectContaining({
-					shopName: "Marque’s Barbearia Prime",
-					barberName: "Rafael",
+					nomeNegocio: "Marque’s Barbearia Prime",
+					nomeProfissional: "Rafael",
 					phone: "(11) 99999-9999",
 					address: "Rua Central, 100",
 					openingTime: "08:00",
@@ -170,7 +170,7 @@ describe("SettingsPage", () => {
 	it("sends selected profile photo with the profile payload", async () => {
 		const canvasContext = mockAvatarCanvas();
 		storeMock.saveProfile.mockResolvedValue({
-			barberPhotoUrl: "https://cdn.example.com/avatar.png",
+			fotoProfissionalUrl: "https://cdn.example.com/avatar.png",
 		});
 
 		render(
@@ -211,7 +211,7 @@ describe("SettingsPage", () => {
 		await waitFor(() => {
 			expect(storeMock.saveProfile).toHaveBeenCalledWith(
 				expect.objectContaining({
-					barberPhoto: expect.objectContaining({
+					fotoProfissional: expect.objectContaining({
 						dataUrl: "data:image/jpeg;base64,cropped-avatar",
 						fileName: "avatar-avatar.jpg",
 						mimeType: "image/jpeg",
@@ -225,18 +225,18 @@ describe("SettingsPage", () => {
 	it("edits the framing of the saved profile photo without a new upload", async () => {
 		mockAvatarCanvas();
 		storeMock.loadProfile.mockResolvedValue({
-			shopName: "Gestor Barbearia",
+			nomeNegocio: "Gestor Barbearia",
 			phone: "(11) 99999-9999",
 			address: "Rua Central, 100",
 			openingTime: "08:00",
 			closingTime: "18:00",
 			appointmentDuration: 30,
 			scheduleInterval: 30,
-			barberName: "Rafael",
-			barberPhotoUrl: "https://cdn.example.com/current-avatar.png",
+			nomeProfissional: "Rafael",
+			fotoProfissionalUrl: "https://cdn.example.com/current-avatar.png",
 		});
 		storeMock.saveProfile.mockResolvedValue({
-			barberPhotoUrl: "https://cdn.example.com/current-avatar-edited.png",
+			fotoProfissionalUrl: "https://cdn.example.com/current-avatar-edited.png",
 		});
 
 		render(
@@ -260,7 +260,7 @@ describe("SettingsPage", () => {
 		await waitFor(() => {
 			expect(storeMock.saveProfile).toHaveBeenCalledWith(
 				expect.objectContaining({
-					barberPhoto: expect.objectContaining({
+					fotoProfissional: expect.objectContaining({
 						dataUrl: "data:image/jpeg;base64,cropped-avatar",
 						fileName: "foto-atual-avatar.jpg",
 						mimeType: "image/jpeg",

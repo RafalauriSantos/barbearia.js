@@ -1,41 +1,41 @@
 import { useEffect, useMemo, useState } from "react";
-import { loadBarbers, loadProfile } from "@/lib/store";
-import { getAvatarColor, isOwnBarber } from "@/lib/agenda/barbeiros";
+import { loadProfissionais, loadProfile } from "@/lib/store";
+import { getAvatarColor, isOwnProfissional } from "@/lib/agenda/profissionais";
 
 export function useAgendaTeam({ user, isAdmin, initialCache, setErrorMessage }: any) {
-	const [barbers, setBarbers] = useState<any[]>(initialCache.barbers || []);
+	const [profissionais, setProfissionais] = useState<any[]>(initialCache.profissionais || []);
 	const [profile, setProfile] = useState<any>(initialCache.profile || null);
-	const [activeBarberId, setActiveBarberId] = useState("");
+	const [activeProfissionalId, setActiveProfissionalId] = useState("");
 
-	const barberOptions = useMemo(() => {
+	const profissionalOptions = useMemo(() => {
 		if (!isAdmin) return [];
-		return barbers
-			.filter((barber) => !isOwnBarber(barber, user))
-			.map((barber, index) => ({
-				...barber,
-				photo_url: barber.photo_url || barber.foto_url || null,
+		return profissionais
+			.filter((profissional) => !isOwnProfissional(profissional, user))
+			.map((profissional, index) => ({
+				...profissional,
+				photo_url: profissional.photo_url || profissional.foto_url || null,
 				color: getAvatarColor(index),
 			}));
-	}, [barbers, isAdmin, user]);
-	const activeExternalBarber = useMemo(
-		() => barberOptions.find((barber) => barber.id === activeBarberId) || null,
-		[activeBarberId, barberOptions],
+	}, [profissionais, isAdmin, user]);
+	const activeExternalProfissional = useMemo(
+		() => profissionalOptions.find((profissional) => profissional.id === activeProfissionalId) || null,
+		[activeProfissionalId, profissionalOptions],
 	);
-	const ownAgendaName = profile?.barberName || user?.nome || "Minha agenda";
-	const ownAgendaPhotoUrl = profile?.barberPhotoUrl || profile?.photo_url || "";
+	const ownAgendaName = profile?.nomeProfissional || user?.nome || "Minha agenda";
+	const ownAgendaPhotoUrl = profile?.fotoProfissionalUrl || profile?.photo_url || "";
 	const activeAgendaName =
-		activeExternalBarber ?
-			activeExternalBarber.name || activeExternalBarber.nome
+		activeExternalProfissional ?
+			activeExternalProfissional.name || activeExternalProfissional.nome
 		:	ownAgendaName;
 	const activeAgendaPhotoUrl =
-		activeExternalBarber ?
-			activeExternalBarber.photo_url || activeExternalBarber.foto_url
+		activeExternalProfissional ?
+			activeExternalProfissional.photo_url || activeExternalProfissional.foto_url
 		:	ownAgendaPhotoUrl;
 	const agendaSubtitle =
-		activeExternalBarber ?
-			`agenda de ${activeExternalBarber.name || activeExternalBarber.nome}`
+		activeExternalProfissional ?
+			`agenda de ${activeExternalProfissional.name || activeExternalProfissional.nome}`
 		:	"sua agenda";
-	const shopName = profile?.shopName || "Marque's";
+	const nomeNegocio = profile?.nomeNegocio || "Marque's";
 
 	useEffect(() => {
 		loadProfile({ force: false })
@@ -47,34 +47,34 @@ export function useAgendaTeam({ user, isAdmin, initialCache, setErrorMessage }: 
 
 	useEffect(() => {
 		if (!isAdmin) return;
-		loadBarbers({ force: false })
+		loadProfissionais({ force: false })
 			.then((list) => {
-				setBarbers(list);
-				setActiveBarberId((current) => {
+				setProfissionais(list);
+				setActiveProfissionalId((current) => {
 					const availableIds = new Set(
 						list
-							.filter((barber: any) => !isOwnBarber(barber, user))
-							.map((barber: any) => barber.id),
+							.filter((profissional: any) => !isOwnProfissional(profissional, user))
+							.map((profissional: any) => profissional.id),
 					);
 					if (current && availableIds.has(current)) return current;
 					return "";
 				});
 			})
 			.catch((error: any) => {
-				if (!initialCache.barbers) setBarbers([]);
+				if (!initialCache.profissionais) setProfissionais([]);
 				setErrorMessage(error?.message || "Falha ao carregar barbeiros.");
 			});
-	}, [initialCache.barbers, isAdmin, user]);
+	}, [initialCache.profissionais, isAdmin, user]);
 
 	return {
-		barbers,
-		activeBarberId,
-		setActiveBarberId,
-		barberOptions,
-		activeExternalBarber,
+		profissionais,
+		activeProfissionalId,
+		setActiveProfissionalId,
+		profissionalOptions,
+		activeExternalProfissional,
 		activeAgendaName,
 		activeAgendaPhotoUrl,
 		agendaSubtitle,
-		shopName,
+		nomeNegocio,
 	};
 }
