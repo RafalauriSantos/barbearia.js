@@ -18,5 +18,12 @@ exports.getProfile = async function (user: any) {
 
 exports.updateProfile = async function (payload: any, user: any) {
 	assertProfileContext(user);
+	if (payload.termos !== undefined && user.role !== "admin") {
+		throw new AppError(
+			403,
+			"PROFILE_FORBIDDEN",
+			"Apenas administradores podem alterar os termos.",
+		);
+	}
 	return ProfileRepository.upsert(payload, user);
 };

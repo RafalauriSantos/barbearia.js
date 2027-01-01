@@ -53,7 +53,7 @@ export async function create({
 			expira_em: expiresAt,
 			criado_por_usuario_id: createdByUserId,
 		})
-		.select("*, profissionais(id,nome,email,usuario_id,negocio_id), negocios(id,nome)")
+		.select("*, profissionais(id,nome,email,usuario_id,negocio_id), negocios(id,nome,termos)")
 		.single();
 	if (error) throw error;
 	return toApi(data);
